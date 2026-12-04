@@ -1,0 +1,22 @@
+# Build output
+.gradle/
+build/
+app/build/
+app/release/
+*.apk
+*.aab
+
+# Local machine settings
+local.properties
+.idea/
+*.iml
+.tools/
+.kotlin/
+.DS_Store
+Thumbs.db
+
+# Signing keys and passwords: never upload these
+*.jks
+*.keystore
+keystore.properties
+signing.properties

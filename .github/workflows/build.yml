@@ -1,0 +1,38 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: android-actions/setup-android@v3
+      - name: Use your release key (only if the secrets are set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TWIN_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+            echo "TWIN_KEYSTORE_FILE=release.jks" >> "$GITHUB_ENV"
+          else
+            echo "No release key secrets: using the debug key."
+          fi
+      - name: Build release APK
+        env:
+          TWIN_KEYSTORE_PASSWORD: ${{ secrets.TWIN_KEYSTORE_PASSWORD }}
+          TWIN_KEY_ALIAS: ${{ secrets.TWIN_KEY_ALIAS }}
+          TWIN_KEY_PASSWORD: ${{ secrets.TWIN_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TwinLauncher-apk
+          path: app/build/outputs/apk/release/*.apk

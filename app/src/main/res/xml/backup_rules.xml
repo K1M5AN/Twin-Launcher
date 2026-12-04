@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: the encrypted API key never goes into a backup (it couldn't be opened on another phone anyway). -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="twin_secret.xml" />
+</full-backup-content>
