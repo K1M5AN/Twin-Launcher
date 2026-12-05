@@ -13,7 +13,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      # The action's default package list starts with the old "tools" package, which the newer
+      # runner images no longer have ("Failed to find package 'tools'"). Only platform-tools is asked for.
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Use your release key (only if the secrets are set)
         env:
           KEYSTORE_BASE64: ${{ secrets.TWIN_KEYSTORE_BASE64 }}
