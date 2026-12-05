@@ -72,6 +72,8 @@ object Icons {
             Arc(13f, 12f, 3.6f, -55f, 110f), Arc(13f, 12f, 7f, -55f, 110f)),
         "chev" to listOf(ln(9f, 5f, 16f, 12f, 9f, 19f)),
         "back" to listOf(ln(15f, 5f, 8f, 12f, 15f, 19f)),
+        "up" to listOf(ln(12f, 19f, 12f, 5f), ln(6f, 11f, 12f, 5f, 18f, 11f)),
+        "down" to listOf(ln(12f, 5f, 12f, 19f), ln(6f, 13f, 12f, 19f, 18f, 13f)),
         "check" to listOf(ln(5f, 12.5f, 9.5f, 17f, 19f, 7.5f)),
         "home" to listOf(shape(4f, 11f, 12f, 4f, 20f, 11f, 20f, 20f, 15f, 20f, 15f, 14f, 9f, 14f, 9f, 20f, 4f, 20f)),
         "key" to listOf(Circle(8f, 12f, 4f), ln(12f, 12f, 20.5f, 12f), ln(17f, 12f, 17f, 15f), ln(20f, 12f, 20f, 14.5f)),

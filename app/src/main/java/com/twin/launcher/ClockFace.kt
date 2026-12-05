@@ -1,5 +1,6 @@
 package com.twin.launcher
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -82,16 +83,31 @@ object ClockLooks {
 
     private val cache = HashMap<String, Pair<String, String>>()
 
-    /** Widget [id]'s style and font codes. */
-    fun of(id: String): Pair<String, String> = cache.getOrPut(id) {
-        val v = LauncherState.clockLook(id)
-        val i = v.indexOf('|')
-        val s = (if (i >= 0) v.substring(0, i) else v).trim()
-        val f = (if (i >= 0) v.substring(i + 1) else "").trim()
+    /** The style and font codes in a saved "style|font" ([v], anything after them is ignored; unknown = Plain, the style's own font). */
+    fun parse(v: String): Pair<String, String> {
+        val parts = v.split('|')
+        val s = parts[0].trim()
+        val f = parts.getOrElse(1) { "" }.trim()
         val style = if (s == MATCH || Style.entries.any { it.code == s }) s else PLAIN
         val font = if (ClockFonts.all.any { it.code == f }) f else ClockFonts.OWN
-        style to font
+        return style to font
     }
+
+    /** A style and font as saved ("style|font"; Plain with the style's own font = ""). */
+    fun join(style: String, font: String): String =
+        if (style == PLAIN && font == ClockFonts.OWN) "" else "$style|$font"
+
+    /** A style's corners as a share of the app's corner setting: a little squarer or rounder as the style is. */
+    fun cornerK(style: Style): Float = when (style) {
+        Style.BOARD, Style.SECRET -> 0.45f
+        Style.POSTCARD -> 0.3f
+        Style.BOOK, Style.MAP -> 0.65f
+        Style.KAWAII -> 1.25f
+        else -> 1f
+    }
+
+    /** Widget [id]'s style and font codes. */
+    fun of(id: String): Pair<String, String> = cache.getOrPut(id) { parse(LauncherState.clockLook(id)) }
 
     /** Give widget [id] style [style] and / or font [font] (null = keep). */
     fun set(id: String, style: String? = null, font: String? = null) {
@@ -99,7 +115,7 @@ object ClockLooks {
         val s = style ?: s0
         val f = font ?: f0
         cache[id] = s to f
-        LauncherState.setClockLook(id, if (s == PLAIN && f == ClockFonts.OWN) "" else "$s|$f")
+        LauncherState.setClockLook(id, join(s, f))
     }
 
     /** Widget [id] is gone. */
@@ -214,6 +230,22 @@ class ClockFace {
         val mm: String = if (time.contains(':')) time.substringAfter(':') else ""
         /** Two-digit hour ("01"), for flip cells. */
         val hh2: String get() = if (hh.length == 1) "0$hh" else hh
+
+        companion object {
+            /** Now (the device's language and 12 / 24 hour setting). */
+            fun now(ctx: Context): Moment {
+                val now = java.util.Date()
+                val cal = java.util.Calendar.getInstance()
+                cal.time = now
+                fun f(p: String) = android.text.format.DateFormat.format(p, now).toString()
+                val h24 = android.text.format.DateFormat.is24HourFormat(ctx)
+                return Moment(
+                    cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE),
+                    f(if (h24) "HH:mm" else "h:mm"), f("EEE d MMM"), f("EEEE"), f("EEE"),
+                    cal.get(java.util.Calendar.DAY_OF_MONTH), f("MMMM"), f("MMM"),
+                    java.util.Locale.getDefault().language == "en")
+            }
+        }
     }
 
     companion object {

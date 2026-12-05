@@ -1,6 +1,3 @@
-<img width="900" height="600" alt="Untitled-1" src="https://github.com/user-attachments/assets/a42ad52d-1de7-42d6-a9c6-90b84d9c7354" />
-
-
 # Twin Launcher — light dual-screen game launcher for the AYN Thor
 
 A small home screen for the Thor's two screens. It plays the ROMs in the folders you add, detects your
@@ -234,12 +231,31 @@ default). Like Cocoon:
 - **A game's own:** **Y on the game → Now playing screen ›** (it says *Default* or *Its own*), or hold the Now
   playing screen while that game plays. It starts from the default; what you change is for that game only. **Default** (a
   fifth button there, next to Reset) puts it back on the default, and it follows the default again. Saved for next time.
-  - **+ Add**: Icon, Logo, Tall grid (all three can be on it together), Game name, Play timer, Clock, Date, Battery,
-    Text (up to 3). Free style: drag anything anywhere (it snaps to the middle); two fingers on it: **pinch** for its
+  - **Background** (the top left button; with the controller: **START → Background**): **Black**, **The game's
+    background**, or **My own picture…** (a picture you downloaded, chosen from your files). It is for what you are
+    changing: in the **default** (Settings → While you play) your picture shows behind **every game** that has no own
+    screen; in **one game's own** screen it shows for **that game only**. The title of the menu says which one it is
+    (*all games* or *the game's name only*). Drag, pinch and twist it like the game's background. A picture that no
+    screen uses any more is deleted by itself.
+  - **+ Add**: **My picture…** (first in the list: opens your files, so you can pick an image you downloaded; the
+    whole picture is put on the screen, up to 3 of them), Icon, Logo, Tall grid (all three can be on it together), Game
+    name, Play timer, Clock, Date, Battery, Text (up to 3). Pick a picture on the screen: **Change picture** takes
+    another image from your files and keeps its place and size. A picture is saved with the screen it is on (the default,
+    or one game's own) and deleted by itself once no screen uses it. Free style: drag anything anywhere (it snaps to the middle); two fingers on it: **pinch** for its
     size (from 0.3× to 3×), **twist** to turn it (it snaps straight when it's near). Pick one: **Normal** (its normal
-    size, straight), **Remove**, **Edit text**. **Battery** while it charges: a bolt, and a light runs through the charge
+    size, straight), **Remove**, **Edit text**; a **Clock** also has **Style** and **Font** (below). **▲ / ▼** pull it **up**
+    (in front of the thing it covers) or **down** (behind the thing that covers it), one thing at a time; faint when it
+    can't go further. So a Clock hidden behind the Icon: pick the Clock, tap ▲ (or pick the Icon and tap ▼). The order is
+    saved with the screen. **Battery** while it charges: a bolt, and a light runs through the charge
     (while the screen is bright, and for a few seconds after you plug in; dim, it holds still, the bolt stays); plugged
     in or out, it pops for a moment.
+  - **Clock look** (pick the Clock, then **Style** / **Font** / **Transparency**; with the controller: **START**): the same choices as the Clock
+    widget's (see *Clock look* above). **Style**: **Plain** (as before, the default), **Match the top screen**, or one of
+    20 (1 Showcase … 20 Day & night arc); **Font**: A the style's own (default), B–K built into Android, L–AI that come
+    with the app. **Transparency** (slider, 0 % solid to 100 % only its text; D-pad ◀ ▶ 10 % at a time) fades a style's card,
+    as on the widget; from 60 % a thin outline goes round the time and date. With a style the Clock is drawn on its own
+    card, with the date; pinch, twist and move it like the rest. Each Now playing screen keeps its own Clock look (in its
+    layout; a screen saved by an older version stays Plain and solid).
   - **Background**: Black, or **the game's background**. Free style too: drag it anywhere, **pinch** to zoom (0.1× to
     4× of filling the screen), **twist** to turn it; it can go partly off the screen (80 px of it always stays on).
     **− / +** zoom, **Whole / fill** (straight, in the middle), **Reset**. Where it doesn't reach: black (never
@@ -248,7 +264,7 @@ default). Like Cocoon:
     *<game> only*.
   - Controller: D-pad chooses · **A** picks it up / drops it (D-pad then moves it, the way you press) · **L / R**
     smaller / bigger (the background: zoom) · **L2 / R2** turn 15° · **X** normal (background: whole / fill) ·
-    **SELECT** + Add · **START** everything in the tool bar (Background, Add, Default, Reset, Done) · **Y** done ·
+    **SELECT** + Add · **START** everything in the tool bar (Background, Add, Default, Reset, Done; with a Clock picked, its Style, Font and Transparency first; with anything picked, **Pull up** / **Pull down**) · **Y** done ·
     **B** drops it or closes.
 - Off: **Settings → Home & system → While you play → Now playing screen**.
 

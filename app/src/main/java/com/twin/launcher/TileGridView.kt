@@ -1744,30 +1744,10 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     }
 
     /** A clock style's corners: the app's corner setting, a little squarer or rounder as the style is. */
-    private fun clockRadius(style: ClockLooks.Style, unit: Float): Float {
-        val k = when (style) {
-            ClockLooks.Style.BOARD, ClockLooks.Style.SECRET -> 0.45f
-            ClockLooks.Style.POSTCARD -> 0.3f
-            ClockLooks.Style.BOOK, ClockLooks.Style.MAP -> 0.65f
-            ClockLooks.Style.KAWAII -> 1.25f
-            else -> 1f
-        }
-        return unit * st.cornerFrac * k
-    }
+    private fun clockRadius(style: ClockLooks.Style, unit: Float): Float = unit * st.cornerFrac * ClockLooks.cornerK(style)
 
     /** Now, for the clock styles (the device's language and 12 / 24 hour setting). */
-    private fun clockMoment(): ClockFace.Moment {
-        val now = java.util.Date()
-        val cal = java.util.Calendar.getInstance()
-        cal.time = now
-        fun f(p: String) = android.text.format.DateFormat.format(p, now).toString()
-        val h24 = android.text.format.DateFormat.is24HourFormat(context)
-        return ClockFace.Moment(
-            cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE),
-            f(if (h24) "HH:mm" else "h:mm"), f("EEE d MMM"), f("EEEE"), f("EEE"),
-            cal.get(java.util.Calendar.DAY_OF_MONTH), f("MMMM"), f("MMM"),
-            java.util.Locale.getDefault().language == "en")
-    }
+    private fun clockMoment(): ClockFace.Moment = ClockFace.Moment.now(context)
 
     private fun drawClock(c: Canvas, r: RectF, ink: Int, dim: Int, face: android.graphics.Typeface?) {
         val now = java.util.Date()

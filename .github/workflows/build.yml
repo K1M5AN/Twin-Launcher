@@ -14,8 +14,6 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
       - name: Use your release key (only if the secrets are set)
         env:
           KEYSTORE_BASE64: ${{ secrets.TWIN_KEYSTORE_BASE64 }}

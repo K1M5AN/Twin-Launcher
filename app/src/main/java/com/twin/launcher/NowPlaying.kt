@@ -35,6 +35,9 @@ import kotlin.math.sin
  * A default layout for every game (each fills it with its own pictures): Settings → Home & system → While you play.
  * A game can have its own: Y on it → Now playing screen, or hold the screen while it plays; its Default button
  * puts it back on the default. It's laid out on a 1240 × 1080 screen (the Thor's bottom one).
+ *
+ * The background can be black, the game's own background, or a picture of yours from your files ([NpPictures]):
+ * chosen in the default it is every game's, chosen in a game's own it is only that game's.
  */
 object NowPlaying {
     const val W = 1240f
@@ -49,10 +52,12 @@ object NowPlaying {
      */
     class Thing(val id: String, val kind: String, var x: Float, var y: Float, var scale: Float = 1f, var text: String = "", var rot: Float = 0f)
 
-    val KINDS = listOf("icon", "logo", "tall", "name", "timer", "clock", "date", "battery", "text")
+    val KINDS = listOf("icon", "logo", "tall", "name", "timer", "clock", "date", "battery", "text", "pic")
+    /** How many pictures of yours can sit on the screen (each is a file from your files, see [NpPictures]). */
+    const val MAX_PICS = 3
     fun label(kind: String) = when (kind) {
         "icon" -> "Icon"; "logo" -> "Logo"; "tall" -> "Tall grid"; "name" -> "Game name"; "timer" -> "Play timer"
-        "clock" -> "Clock"; "date" -> "Date"; "battery" -> "Battery"; else -> "Text"
+        "clock" -> "Clock"; "date" -> "Date"; "battery" -> "Battery"; "pic" -> "My picture"; else -> "Text"
     }
     /** The sizes older versions had (S M L): their saves still read, and theirs read this one's (the nearest). */
     private val SIZE = floatArrayOf(0.7f, 1f, 1.35f)
@@ -73,7 +78,8 @@ object NowPlaying {
         "tall" to listOf(24f to 50f, 76f to 50f, 50f to 45f), "clock" to listOf(17f to 9f, 83f to 9f, 17f to 91f, 83f to 91f),
         "date" to listOf(17f to 17f, 83f to 17f, 50f to 95f, 17f to 96f), "battery" to listOf(88f to 5f, 12f to 5f, 88f to 95f),
         "text" to listOf(50f to 95f, 50f to 5f, 17f to 96f, 83f to 96f, 17f to 50f, 83f to 50f),
-        "name" to listOf(50f to 69f, 50f to 92f), "timer" to listOf(50f to 81f, 50f to 92f))
+        "name" to listOf(50f to 69f, 50f to 92f), "timer" to listOf(50f to 81f, 50f to 92f),
+        "pic" to listOf(50f to 45f, 25f to 45f, 75f to 45f, 50f to 20f))
 
     // ---------------------------------------------------------------- settings and the layout
 
@@ -88,8 +94,10 @@ object NowPlaying {
 
     /** What's on the screen: black or the game's background (framed), and the things on it. */
     class Layout {
-        /** The game's own background behind everything (false = black). */
+        /** A background behind everything (false = black): the game's own, or [custom] if there is one. */
         var gameBg = false
+        /** The name of a picture of yours (kept by [NpPictures]) shown as the background instead of the game's; "" = the game's own. */
+        var custom = ""
         /** How it's framed until you move, zoom or turn it (as older versions did): the picture's point in the middle … */
         var fx = 0.5f
         var fy = 0.5f
@@ -110,6 +118,8 @@ object NowPlaying {
 
         private fun bgText() = "${if (gameBg) 1 else 0}|$fx|$fy|$zoom"
         private fun freeText() = if (free) "|$bgX|$bgY|$bgZ|$bgR" else ""
+        /** Its own part after the head (older versions skip it, and show the game's background). */
+        private fun customText() = if (gameBg && custom.isNotEmpty()) ";bgimg," + java.net.URLEncoder.encode(custom, "UTF-8") else ""
         private fun thingsText(): String {
             val sb = StringBuilder()
             for (t in things) sb.append(';').append(t.id).append(',').append(t.kind).append(',').append(t.x).append(',').append(t.y)
@@ -118,12 +128,12 @@ object NowPlaying {
             return sb.toString()
         }
         /** Without the id counter: the same picture on the screen gives the same text. */
-        fun body(): String = bgText() + freeText() + thingsText()
+        fun body(): String = bgText() + freeText() + customText() + thingsText()
         /**
          * "v1|bg|fx|fy|zoom|counter[|bgX|bgY|bgZ|bgR];id,kind,x,y,size,text,scale,rot;…" (text URL-encoded). What came
          * after older versions' fields is added at the ends, so they still read it (with their framing and S M L).
          */
-        fun encode(): String = "v1|" + bgText() + "|$counter" + freeText() + thingsText()
+        fun encode(): String = "v1|" + bgText() + "|$counter" + freeText() + customText() + thingsText()
         fun copy(): Layout = decode(encode())
 
         companion object {
@@ -149,6 +159,10 @@ object NowPlaying {
                     }
                     for (p in parts.drop(1)) {
                         val f = p.split(',')
+                        if (f.size == 2 && f[0] == "bgimg") {
+                            if (l.gameBg) l.custom = java.net.URLDecoder.decode(f[1], "UTF-8")
+                            continue
+                        }
                         if (f.size < 6 || f[1] !in KINDS) continue
                         val size = f[4].toInt().coerceIn(0, 2)
                         // Older versions: S M L, straight
@@ -176,6 +190,8 @@ object NowPlaying {
     private var L = default
     val things get() = L.things
     var gameBg: Boolean get() = L.gameBg; set(v) { L.gameBg = v }
+    /** The picture of yours used as the background of the layout being changed ("" = the game's own). */
+    var customBg: String get() = L.custom; set(v) { L.custom = v }
     var fx: Float get() = L.fx; set(v) { L.fx = v }
     var fy: Float get() = L.fy; set(v) { L.fy = v }
     var zoom: Float get() = L.zoom; set(v) { L.zoom = v }
@@ -465,22 +481,58 @@ object NowPlaying {
         val lay = L
         L = default
         if (g == null) {
-            saveDefault()
+            saveDefault(); tidyPictures()
             return if (own.isEmpty()) "Saved: every game shows like this"
                    else "Saved as the default (" + own.size + (if (own.size == 1) " game has its own)" else " games have their own)")
         }
         return if (lay.body() == default.body()) {
             if (own.remove(g.key) != null) saveOwn()
+            tidyPictures()
             g.title + " uses the default"
         } else {
             own[g.key] = lay
-            saveOwn()
+            saveOwn(); tidyPictures()
             "Saved for " + g.title + " only"
         }
     }
 
     /** Back to black, nothing on it. */
-    fun reset() { things.clear(); gameBg = false; resetBg(); sel = null; carry = false }
+    fun reset() { things.clear(); gameBg = false; L.custom = ""; resetBg(); sel = null; carry = false }
+
+    /** Pictures of yours that no layout uses any more are deleted (the default and every game's own keep theirs). */
+    private fun tidyPictures() {
+        val keep = HashSet<String>()
+        for (l in listOf(default) + own.values) {
+            if (l.custom.isNotEmpty()) keep += l.custom
+            for (t in l.things) if (t.kind == "pic" && t.text.isNotEmpty()) keep += t.text
+        }
+        NpPictures.tidy(keep)
+    }
+
+    /** The background is black. */
+    fun chooseBlack() { L.gameBg = false; L.custom = ""; if (sel == "bg") sel = null }
+
+    /** The background is the game's own (framed again if it was a picture of yours). */
+    fun chooseGameBackground() {
+        if (L.custom.isNotEmpty()) { L.custom = ""; resetBg() }
+        L.gameBg = true; clampBg(); sel = "bg"; carry = false
+    }
+
+    /** The background is [name], a picture of yours that [NpPictures] saved (filling the screen). False if nothing is being changed. */
+    fun useOwnPicture(name: String): Boolean {
+        if (!editing) return false
+        L.custom = name; L.gameBg = true; resetBg(); sel = "bg"; carry = false
+        return true
+    }
+
+    /** The background picture to draw for [lay] with [g]: yours, or (none, or it's gone) the game's own. Null while it loads. */
+    private fun bgBitmap(lay: Layout, g: Game): Bitmap? {
+        if (lay.custom.isNotEmpty()) {
+            NpPictures.get(lay.custom)?.let { return it }
+            if (!NpPictures.isGone(lay.custom)) return null
+        }
+        return Art.saved(g, ArtKind.HERO)
+    }
 
     /** Changing a game's own: back to the default (it follows the default again once you're done). */
     fun useDefault() {
@@ -491,6 +543,7 @@ object NowPlaying {
 
     /** Adds one (pictures and widgets once each, up to 3 texts). Returns a message if it didn't. */
     fun add(kind: String): String? {
+        if (kind == "pic") return "Choose \"My picture…\" in the Add list to pick one"
         if (kind != "text") {
             things.firstOrNull { it.kind == kind }?.let { sel = it.id; carry = false; return label(kind) + " is already on it" }
         } else if (things.count { it.kind == "text" } >= 3) return "Up to 3 texts"
@@ -503,6 +556,21 @@ object NowPlaying {
         if (kind == "tall" && g != null && tallOf(g) == null) return g.title + " has no tall grid picture yet: its icon shows"
         return null
     }
+
+    /** Puts [name], a picture of yours that [NpPictures] saved, on the screen as a thing of its own. Returns a message if it didn't. */
+    fun addPicture(name: String): String? {
+        if (!editing) return "Nothing is being changed"
+        if (things.count { it.kind == "pic" } >= MAX_PICS) return "Up to $MAX_PICS pictures"
+        val spots = SPOTS["pic"] ?: listOf(50f to 50f)
+        val (x, y) = spots.firstOrNull { (sx, sy) -> things.none { abs(it.x - sx) < 9f && abs(it.y - sy) < 6f } } ?: spots[0]
+        val t = Thing("pic" + (++L.counter), "pic", x, y, 1f, name)
+        things += t
+        sel = t.id; carry = false
+        return null
+    }
+
+    /** Picture [t] shows [name] instead (where it is and how big it is stay). */
+    fun changePicture(t: Thing, name: String) { if (editing) { t.text = name; carry = false } }
 
     fun remove(id: String) { things.removeAll { it.id == id }; if (sel == id) sel = null; carry = false }
 
@@ -524,7 +592,7 @@ object NowPlaying {
         fy = if (hy >= 0.5f) 0.5f else fy.coerceIn(hy, 1 - hy)
     }
 
-    private fun bgSize(): Pair<Float, Float> = preview?.let { Art.saved(it, ArtKind.HERO) }?.let { it.width.toFloat() to it.height.toFloat() } ?: (3.1f * H to H)
+    private fun bgSize(): Pair<Float, Float> = preview?.let { bgBitmap(L, it) }?.let { it.width.toFloat() to it.height.toFloat() } ?: (3.1f * H to H)
 
     /** Back to filling the screen, in the middle, straight (as a new screen has it). */
     fun resetBg() { L.free = false; fx = 0.5f; fy = 0.5f; zoom = 1f; L.bgX = 0.5f; L.bgY = 0.5f; L.bgZ = 1f; L.bgR = 0f }
@@ -617,6 +685,81 @@ object NowPlaying {
     /** Its normal size, straight. */
     fun normalThing(t: Thing) { t.scale = 1f; t.rot = 0f }
 
+    // ---------------------------------------------------------------- things: which one is in front
+
+    /** Can [t] go further up (in front of more) or down (behind more)? The things are drawn in order, the last one on top. */
+    fun canPull(t: Thing, up: Boolean): Boolean {
+        val i = things.indexOf(t)
+        return i >= 0 && if (up) i < things.size - 1 else i > 0
+    }
+
+    /** [box] (the straight box [t] is drawn in) turned the way [t] is, around its spot: the smallest straight box round it. */
+    fun turnedBounds(t: Thing, box: RectF): RectF {
+        if (t.rot == 0f) return RectF(box)
+        val cx = t.x / 100f * W
+        val cy = t.y / 100f * H
+        val a = Math.toRadians(t.rot.toDouble())
+        val co = cos(a).toFloat(); val si = sin(a).toFloat()
+        val out = RectF(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+        for (i in 0 until 4) {
+            val dx = (if (i == 0 || i == 3) box.left else box.right) - cx
+            val dy = (if (i < 2) box.top else box.bottom) - cy
+            val x = cx + dx * co - dy * si
+            val y = cy + dx * si + dy * co
+            out.left = min(out.left, x); out.right = max(out.right, x)
+            out.top = min(out.top, y); out.bottom = max(out.bottom, y)
+        }
+        return out
+    }
+
+    /**
+     * Pulls [t] up ([up]: in front of the next thing above it that it overlaps) or down (behind the next one below it that
+     * it overlaps); [touching] says whether [t] overlaps another thing on the screen. The things are drawn one after the
+     * other, the last on top, so this only changes their order (and it's saved with the layout). A step never stops
+     * at things [t] doesn't touch, as nothing would change on the screen; with none left to pass it goes all the way to
+     * the front (back). Returns what to tell you.
+     */
+    fun moveLayer(t: Thing, up: Boolean, touching: (Thing) -> Boolean): String {
+        val list = things
+        val i = list.indexOf(t)
+        if (i < 0) return ""
+        val name = label(t.kind)
+        if (!canPull(t, up)) return if (up) "$name is in front already" else "$name is at the back already"
+        val step = if (up) 1 else -1
+        var j = i + step
+        while (j in list.indices && !touching(list[j])) j += step
+        val past = list.getOrNull(j)       // the one it goes in front of / behind (null: it touches none: all the way)
+        val to = if (past != null) j else if (up) list.size - 1 else 0
+        list.removeAt(i)
+        list.add(to, t)
+        return when {
+            past == null -> if (up) "$name: in front of everything" else "$name: behind everything"
+            up -> "$name: in front of " + label(past.kind)
+            else -> "$name: behind " + label(past.kind)
+        }
+    }
+
+    // ---------------------------------------------------------------- a Clock's look: style and font, as the Clock widget has them
+
+    /**
+     * A Clock's look is kept in its text (a Clock has no other), "style|font", with the same codes as the Clock widget
+     * ([ClockLooks], [ClockFonts]), and "|transparency" after them when it isn't solid. Nothing saved = Plain (as before),
+     * the usual font, solid: older saves look the same.
+     */
+    fun clockLook(t: Thing): Pair<String, String> = ClockLooks.parse(t.text)
+
+    /** Clock [t]'s background transparency in % (0 = solid … 100 = only its text), as the Clock widget has it. */
+    fun clockSee(t: Thing): Int = t.text.split('|').getOrNull(2)?.trim()?.toIntOrNull()?.coerceIn(0, 100) ?: 0
+
+    /** Give Clock [t] style [style], font [font] and / or transparency [see] % (null = keep). */
+    fun setClockLook(t: Thing, style: String? = null, font: String? = null, see: Int? = null) {
+        val (s0, f0) = clockLook(t)
+        val s = style ?: s0
+        val f = font ?: f0
+        val v = (see ?: clockSee(t)).coerceIn(0, 100)
+        t.text = if (v == 0) ClockLooks.join(s, f) else "$s|$f|$v"
+    }
+
     /** Is ([lx], [ly]) (1240 × 1080 px) on [t], whose straight box is [box] (it's turned around its spot), with [pad] px round it? */
     fun onThing(t: Thing, box: RectF, lx: Float, ly: Float, pad: Float = 16f): Boolean {
         var px = lx; var py = ly
@@ -661,6 +804,11 @@ object NowPlaying {
     private val r1 = RectF()
     private val src = android.graphics.Rect()
     private val logoFace = Typeface.create("sans-serif-black", Typeface.BOLD_ITALIC)
+    /** Draws a Clock in one of the Clock widget's styles (the screen and the editor draw one after the other). */
+    private val clockFace = ClockFace()
+    /** A styled Clock at size 1: the Clock widget's own shape (400 × 190), a little bigger. */
+    private const val CLOCK_W = 520f
+    private const val CLOCK_H = 247f
 
     private fun tallOf(g: Game): Bitmap? = Art.box(g)?.takeIf { it.height >= it.width * 1.15f }
 
@@ -701,7 +849,7 @@ object NowPlaying {
         c.translate(r.centerX() - W * k / 2, r.centerY() - H * k / 2)
         c.scale(k, k)
         c.clipRect(0f, 0f, W, H)
-        if (lay.gameBg) Art.saved(g, ArtKind.HERO)?.let { bg ->
+        if (lay.gameBg) bgBitmap(lay, g)?.let { bg ->
             val bw = bg.width.toFloat(); val bh = bg.height.toFloat()
             if (lay.free) {
                 // Anywhere, any size, turned around its middle
@@ -756,8 +904,8 @@ object NowPlaying {
         c.restore()
     }
 
-    private fun text(c: Canvas, s: String, x: Float, cy: Float, size: Float, color: Int, face: Typeface, shadow: Boolean, center: Boolean = true): Float {
-        tp.typeface = if (LauncherState.boardLook) Board.mono else face
+    private fun text(c: Canvas, s: String, x: Float, cy: Float, size: Float, color: Int, face: Typeface, shadow: Boolean, center: Boolean = true, keepFace: Boolean = false): Float {
+        tp.typeface = if (LauncherState.boardLook && !keepFace) Board.mono else face
         tp.textSize = size
         tp.color = color
         if (shadow) tp.setShadowLayer(size * 0.25f, 0f, size * 0.05f, 0xC0000000.toInt()) else tp.clearShadowLayer()
@@ -823,6 +971,28 @@ object NowPlaying {
                     box.set(cx - mw / 2, cy - lh * lines.size / 2, cx + mw / 2, cy + lh * lines.size / 2)
                 }
             }
+            "pic" -> {
+                // One of your own pictures, whole (not cropped), its longest side 600 px at normal size
+                val bmp = if (t.text.isNotEmpty()) NpPictures.get(t.text) else null
+                val m = 600f * f
+                val k = if (bmp != null) min(m / bmp.width, m / bmp.height) else 1f
+                val w = if (bmp != null) bmp.width * k else m * 0.75f
+                val h = if (bmp != null) bmp.height * k else m * 0.75f
+                box.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+                val rad = 22f * f
+                if (bmp != null) {
+                    c.save()
+                    clip.reset(); clip.addRoundRect(box, rad, rad, Path.Direction.CW)
+                    c.clipPath(clip)
+                    c.drawBitmap(bmp, null, box, bmpPaint)
+                    c.restore()
+                } else {
+                    // Still loading, or the file is gone: a quiet frame
+                    p.color = 0x33FFFFFF
+                    c.drawRoundRect(box, rad, rad, p)
+                    if (NpPictures.isGone(t.text)) text(c, "Picture missing", cx, cy, 34f * f, sub(), regular, false)
+                }
+            }
             "name" -> {
                 tp.typeface = bold; tp.textSize = 58f * f
                 val s = Ui.ellipsize(if (LauncherState.boardLook) g.title.uppercase() else g.title, tp, 1150f)
@@ -860,9 +1030,20 @@ object NowPlaying {
             }
             "clock" -> {
                 val ctx = LauncherState.appContext
-                val s = android.text.format.DateFormat.format(if (android.text.format.DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm", java.util.Date()).toString()
-                val w = text(c, s, cx, cy, 150f * f, ink(), bold, shadow)
-                box.set(cx - w / 2, cy - 78f * f, cx + w / 2, cy + 78f * f)
+                val (styleCode, fontCode) = clockLook(t)
+                val font = ClockFonts.face(fontCode)            // null: the style's own (or the usual one)
+                val style = ClockLooks.resolve(styleCode)       // null: Plain, as before
+                if (style != null) {
+                    // In one of the Clock widget's styles (time and date, on its own card; its transparency fades the card)
+                    val w = CLOCK_W * f; val h = CLOCK_H * f
+                    box.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+                    clockFace.draw(c, box, style, ClockFace.Moment.now(ctx), font, LauncherState.accent, clockSee(t),
+                        h * LauncherState.cornerFrac * ClockLooks.cornerK(style))
+                } else {
+                    val s = android.text.format.DateFormat.format(if (android.text.format.DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm", java.util.Date()).toString()
+                    val w = text(c, s, cx, cy, 150f * f, ink(), font ?: bold, shadow, keepFace = font != null)
+                    box.set(cx - w / 2, cy - 78f * f, cx + w / 2, cy + 78f * f)
+                }
             }
             "date" -> {
                 val s = android.text.format.DateFormat.format("EEE d MMM", java.util.Date()).toString()
@@ -1042,10 +1223,11 @@ class NowPlayingPillView(ctx: Context) : View(ctx), LauncherState.Listener {
 /**
  * Changing the Now playing screen (the default, or one game's own): the screen in the middle, tools above
  * (background, + Add, Reset, Done; a game's own also has Default)
- * and below (the one you picked: Normal, text, Remove; the background: zoom, whole / fill, Reset). Drag anything
+ * and below (the one you picked: Normal, ▲ ▼ (pull it up in front of what it covers / down behind what covers it),
+ * text, Remove; the background: zoom, whole / fill, Reset). Drag anything
  * anywhere (it snaps to the middle), the background too; two fingers on it: pinch for its size (zoom), twist to turn it.
  * Controller: D-pad chooses, A picks up, D-pad moves, L R size (zoom), L2 R2 turn, X normal (background: whole / fill),
- * SELECT + Add, Y done.
+ * SELECT + Add, START: everything in the tool bar (with Pull up / Pull down), Y done.
  */
 class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
     companion object { var current: NowPlayingEditView? = null; private set }
@@ -1118,6 +1300,29 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         return if (right) left else r.right
     }
 
+    /**
+     * Two arrow buttons for the picked [t], ending at [right] (the bar is full when a Clock is picked, so no words): ▲ pulls it
+     * up, in front of what it covers; ▼ pulls it down, behind what covers it. Faint when it can't go further. Returns their left edge.
+     */
+    private fun layerChips(c: Canvas, right: Float, cy: Float, h: Float, t: NowPlaying.Thing): Float {
+        val w = h * 0.86f
+        val gap = h * 0.08f
+        val left = right - (w * 2 + gap)
+        val rad = if (SheetStyle.board) h * 0.16f else h / 2
+        for (i in 0..1) {
+            val up = i == 0
+            val id = if (up) "lyup" else "lydn"
+            val can = NowPlaying.canPull(t, up)
+            val x = left + i * (w + gap)
+            val r = RectF(x, cy - h / 2, x + w, cy + h / 2)
+            p.color = if (can && id == pressed) SheetStyle.mix(Palette.card(), Palette.text(), 0.14f) else SheetStyle.mix(Palette.bg(), Palette.text(), 0.09f)
+            c.drawRoundRect(r, rad, rad, p)
+            Icons.draw(c, if (up) "up" else "down", r.centerX(), cy, h * 0.5f, if (can) Palette.text() else SheetStyle.mix(Palette.bg(), Palette.text(), 0.3f))
+            chips += Chip(id, r)
+        }
+        return left
+    }
+
     override fun onDraw(c: Canvas) {
         chips.clear()
         val g = NowPlaying.preview ?: return
@@ -1129,7 +1334,7 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         val ch = 76 * s
         val by = 62 * s
         var x = 30 * s
-        x = chip(c, "bg", x, by, ch, if (NowPlaying.gameBg) "Game background" else "Black", "wall") + 16 * s
+        x = chip(c, "bg", x, by, ch, if (!NowPlaying.gameBg) "Black" else if (NowPlaying.customBg.isNotEmpty()) "My picture" else "Game background", "wall") + 16 * s
         x = chip(c, "add", x, by, ch, "Add", "plus") + 16 * s
         var rx = w - 30 * s
         rx = chip(c, "done", rx, by, ch, "Done", null, on = true, right = true) - 16 * s
@@ -1176,8 +1381,17 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
                 var r = w - 30 * s
                 r = chip(c, "rm", r, ty, ch, "Remove", "trash", red = true, right = true) - 12 * s
                 r = chip(c, "normal", r, ty, ch, "Normal", null, right = true)
+                r = layerChips(c, r - 12 * s, ty, ch, thing)
                 if (thing.kind == "text") r = chip(c, "edtext", r - 12 * s, ty, ch, "Edit text", "text", right = true)
-                picked(c, NowPlaying.label(thing.kind), "Drag · pinch: size · twist: turn · L R size · L2 R2 turn · X normal", r - 22 * s, ty, s)
+                if (thing.kind == "pic") r = chip(c, "chpic", r - 12 * s, ty, ch, "Change picture", "plus", right = true)
+                if (thing.kind == "clock") {
+                    r = chip(c, "clstyle", r - 12 * s, ty, ch, "Style", null, right = true)
+                    r = chip(c, "clfont", r - 12 * s, ty, ch, "Font", null, right = true)
+                    r = chip(c, "clsee", r - 12 * s, ty, ch, "Transparency", null, right = true)
+                }
+                picked(c, NowPlaying.label(thing.kind),
+                    if (thing.kind == "clock") "Drag · pinch: size · twist: turn · START: style, font, transparency"
+                    else "Drag · pinch: size · twist: turn · L R size · L2 R2 turn · X normal", r - 22 * s, ty, s)
             }
             else -> {
                 tp.typeface = SheetStyle.face(1); tp.textSize = 27 * s; tp.color = Palette.subText()
@@ -1334,7 +1548,13 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
             id == "add" -> { addMenu(); return }
             id == "rm" && t != null -> { np.remove(t.id); Sounds.ok() }
             id == "normal" && t != null -> { np.normalThing(t); Sounds.ok() }
+            id == "lyup" && t != null -> pullThing(t, up = true)
+            id == "lydn" && t != null -> pullThing(t, up = false)
             id == "edtext" && t != null -> editText(t)
+            id == "chpic" && t != null && t.kind == "pic" -> { pickPicture(t); return }
+            id == "clstyle" && t != null && t.kind == "clock" -> { clockStyleMenu(t); return }
+            id == "clfont" && t != null && t.kind == "clock" -> { clockFontMenu(t); return }
+            id == "clsee" && t != null && t.kind == "clock" -> { clockSeeDialog(t); return }
             id == "zin" -> np.zoomBy(1.15f)
             id == "zout" -> np.zoomBy(1f / 1.15f)
             id == "whole" -> np.wholeOrFill()
@@ -1343,14 +1563,47 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         invalidate()
     }
 
+    /**
+     * Pull [t] up (in front of the next thing it covers) or down (behind the next one that covers it). Only things that
+     * really overlap it on the screen count, so each tap shows a change (a box not drawn yet counts as overlapping).
+     */
+    private fun pullThing(t: NowPlaying.Thing, up: Boolean) {
+        val can = NowPlaying.canPull(t, up)
+        val mine = boxes[t.id]?.let { NowPlaying.turnedBounds(t, it) }
+        val msg = NowPlaying.moveLayer(t, up) { other ->
+            val theirs = boxes[other.id]?.let { NowPlaying.turnedBounds(other, it) }
+            mine == null || theirs == null || RectF.intersects(mine, theirs)
+        }
+        if (can) Sounds.ok() else Sounds.move()          // (the soft one: it was at the end already)
+        if (msg.isNotEmpty()) Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
+
     private fun backgroundMenu() {
         Sounds.ok()
-        Menus.host?.show("Background", listOf(
-            (if (!NowPlaying.gameBg) "✓  " else "     ") + "Black" to { NowPlaying.gameBg = false; if (NowPlaying.sel == "bg") NowPlaying.sel = null; invalidate() },
-            (if (NowPlaying.gameBg) "✓  " else "     ") + "The game's background" to {
-                NowPlaying.gameBg = true; NowPlaying.clampBg(); NowPlaying.sel = "bg"; NowPlaying.carry = false; invalidate()
-            },
-        ), at = if (NowPlaying.gameBg) 1 else 0)
+        val np = NowPlaying
+        val mine = np.gameBg && np.customBg.isNotEmpty()
+        val game = np.gameBg && !mine
+        val who = np.editFor?.let { it.title + " only" } ?: "all games"
+        val list = listOf(
+            (if (!np.gameBg) "✓  " else "     ") + "Black" to { np.chooseBlack(); invalidate() },
+            (if (game) "✓  " else "     ") + "The game's background" to { np.chooseGameBackground(); invalidate() },
+            (if (mine) "✓  " else "     ") + (if (mine) "My picture: choose another…" else "My own picture…") to { pickOwnPicture() },
+        )
+        Menus.host?.show("Background · $who", list, at = if (mine) 2 else if (game) 1 else 0)
+    }
+
+    /** A picture from your files becomes the background: of every game (the default), or of this game only. */
+    private fun pickOwnPicture() {
+        val host = context as? ImagePicking
+        if (host == null) { Toast.makeText(context, "No file picker here", Toast.LENGTH_SHORT).show(); return }
+        host.pickImage { uri ->
+            NpPictures.save(context, uri) { name ->
+                when {
+                    name == null -> Toast.makeText(context, "Couldn't use that picture", Toast.LENGTH_SHORT).show()
+                    NowPlaying.useOwnPicture(name) -> { Sounds.ok(); invalidate() }
+                }
+            }
+        }
     }
 
     /** START: everything in the tool bar, for the controller (Background, Add, Default, Reset, Done). */
@@ -1358,7 +1611,20 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         Sounds.ok()
         val np = NowPlaying
         val list = ArrayList<Pair<String, () -> Unit>>()
-        list += "Background: " + (if (np.gameBg) "the game's" else "black") + "  ›" to { backgroundMenu() }
+        // A Clock picked: its style and font
+        np.things.firstOrNull { it.id == np.sel && it.kind == "clock" }?.let { clock ->
+            val (s, f) = np.clockLook(clock)
+            list += "Clock style: " + ClockLooks.name(s) + "  ›" to { clockStyleMenu(clock) }
+            list += "Clock font: " + ClockFonts.name(f) + "  ›" to { clockFontMenu(clock) }
+            list += "Clock transparency: " + np.clockSee(clock) + " %  ›" to { clockSeeDialog(clock) }
+        }
+        // Anything picked: which one is in front (the buttons ▲ ▼ in the tool bar)
+        val one = np.things.firstOrNull { it.id == np.sel }
+        if (one != null) {
+            if (np.canPull(one, true)) list += "Pull up  (in front)" to { pullThing(one, up = true); invalidate() }
+            if (np.canPull(one, false)) list += "Pull down  (behind)" to { pullThing(one, up = false); invalidate() }
+        }
+        list += "Background: " + (if (!np.gameBg) "black" else if (np.customBg.isNotEmpty()) "my picture" else "the game's") + "  ›" to { backgroundMenu() }
         list += "Add  ›" to { addMenu() }
         if (np.editFor != null) list += "Default (back to the default)" to { tap("default") }
         list += "Reset (black, nothing on it)" to { tap("reset") }
@@ -1366,16 +1632,118 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         Menus.host?.show("Now playing", list)
     }
 
+    /** Pick Clock [t]'s style: Plain (as before), Match the top screen, 1–20 (as the Clock widget's). */
+    private fun clockStyleMenu(t: NowPlaying.Thing) {
+        Sounds.ok()
+        val now = NowPlaying.clockLook(t).first
+        val codes = listOf(ClockLooks.PLAIN, ClockLooks.MATCH) + ClockLooks.Style.entries.map { it.code }
+        val list = codes.map { code ->
+            val name = ClockLooks.name(code) + if (code == ClockLooks.MATCH) "  (now ${ClockLooks.forTop(LauncherState.topStyle).label})" else ""
+            (if (code == now) "$name  ✓" else name) to {
+                NowPlaying.setClockLook(t, style = code)
+                Toast.makeText(context, "Clock: " + ClockLooks.name(code), Toast.LENGTH_SHORT).show()
+                invalidate()
+            }
+        }
+        Menus.host?.show("Clock style", list, codes.indexOf(now).coerceAtLeast(0))
+    }
+
+    /** Pick Clock [t]'s font (A = the style's own); each row is written in its font. */
+    private fun clockFontMenu(t: NowPlaying.Thing) {
+        Sounds.ok()
+        val now = NowPlaying.clockLook(t).second
+        val fonts = ClockFonts.all
+        val list = fonts.map { f ->
+            val name = "${f.letter} · ${f.label}"
+            (if (f.code == now) "$name  ✓" else name) to {
+                NowPlaying.setClockLook(t, font = f.code)
+                Toast.makeText(context, "Clock font: $name", Toast.LENGTH_SHORT).show()
+                invalidate()
+            }
+        }
+        Menus.host?.show("Clock font", list, fonts.indexOfFirst { it.code == now }.coerceAtLeast(0), fonts.map { ClockFonts.face(it.code) })
+    }
+
+    /**
+     * A slider for Clock [t]'s background transparency, as the Clock widget has it: 0 % (solid) to 100 % (only its text;
+     * D-pad ◀ ▶: 10 % at a time). The screen changes behind it as you slide.
+     */
+    private fun clockSeeDialog(t: NowPlaying.Thing) {
+        Sounds.ok()
+        val ctx = context
+        val label = android.widget.TextView(ctx).apply {
+            textSize = 22f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(Palette.text())
+        }
+        fun show(v: Int) { label.text = when (v) { 0 -> "0 %  (solid)"; 100 -> "100 %  (only its text)"; else -> "$v %" } }
+        val bar = android.widget.SeekBar(ctx).apply {
+            max = 100
+            progress = NowPlaying.clockSee(t)
+            keyProgressIncrement = 10
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                    NowPlaying.setClockLook(t, see = p); show(p); this@NowPlayingEditView.invalidate()
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+            })
+        }
+        show(bar.progress)
+        val dp = ctx.resources.displayMetrics.density
+        val box = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val pad = (20 * dp).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(label)
+            addView(bar)
+        }
+        val theme = if (LauncherState.darkUi) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+        val d = android.app.AlertDialog.Builder(ctx, theme)
+            .setTitle("Clock: background transparency")
+            .setView(box)
+            .setPositiveButton("Done", null)
+            .setNeutralButton("Solid (0 %)") { _, _ -> bar.progress = 0 }
+            .create()
+        d.window?.setDimAmount(0f)                    // the clock changes behind it as you slide
+        d.show()
+        bar.requestFocus()
+    }
+
     private fun addMenu() {
         Sounds.ok()
-        val list = NowPlaying.KINDS.map { k ->
+        val list = NowPlaying.KINDS.filter { it != "pic" }.map { k ->
             val on = k != "text" && NowPlaying.things.any { it.kind == k }
             (if (on) "✓  " else "     ") + NowPlaying.label(k) to {
                 NowPlaying.add(k)?.let { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
                 invalidate()
             }
-        }
+        }.toMutableList()
+        // First in the list: a picture you downloaded (or any image in your files), as many as you like up to MAX_PICS
+        val pics = NowPlaying.things.count { it.kind == "pic" }
+        list.add(0, "     My picture…  ($pics / ${NowPlaying.MAX_PICS})" to { pickPicture(null) })
         Menus.host?.show("Add to the screen (✓ = on it already)", list)
+    }
+
+    /**
+     * An image from your files (Downloads too) goes on the screen: as a new picture, or, with [change], in place of
+     * what that picture shows. It is moved, sized and turned like the rest.
+     */
+    private fun pickPicture(change: NowPlaying.Thing?) {
+        if (change == null && NowPlaying.things.count { it.kind == "pic" } >= NowPlaying.MAX_PICS) {
+            Toast.makeText(context, "Up to ${NowPlaying.MAX_PICS} pictures", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val host = context as? ImagePicking
+        if (host == null) { Toast.makeText(context, "No file picker here", Toast.LENGTH_SHORT).show(); return }
+        host.pickImage { uri ->
+            NpPictures.save(context, uri) { name ->
+                if (name == null) { Toast.makeText(context, "Couldn't use that picture", Toast.LENGTH_SHORT).show(); return@save }
+                val msg = if (change != null) { NowPlaying.changePicture(change, name); null } else NowPlaying.addPicture(name)
+                if (msg != null) Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() else Sounds.ok()
+                invalidate()
+            }
+        }
     }
 
     private fun editText(t: NowPlaying.Thing) {
