@@ -6,7 +6,11 @@ import android.os.storage.StorageManager
 import org.json.JSONArray
 import java.io.File
 
-class Game(val path: String, val system: String, val title: String) {
+/**
+ * [title] is the name shown (yours, if you renamed the game with Y → Change name); [fileTitle] is the name from its
+ * file (or its app). Its pictures are saved under [fileTitle], so a new name never loses them.
+ */
+class Game @JvmOverloads constructor(val path: String, val system: String, val title: String, val fileTitle: String = title) {
     val key: String = "game:$path"
     val ext: String get() = path.substringAfterLast('.', "").lowercase()
 

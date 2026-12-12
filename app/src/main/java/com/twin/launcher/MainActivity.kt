@@ -19,7 +19,6 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.Toast
 
 /**
  * Top screen.
@@ -209,6 +208,7 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
 
     override fun onResume() {
         super.onResume()
+        Notes.inFront(this)     // Twin's messages may show up here again
         st.endLaunch()      // back from a game: stop the Play button animation
         hideBars()
         // Came back from the "All files access" page with permission? Scan right away.
@@ -230,6 +230,7 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
 
     override fun onPause() {
         main.removeCallbacks(tickRun)
+        Notes.notInFront(this)  // a game or app is coming up here: a message showing moves to the bottom screen
         super.onPause()
     }
 
@@ -276,7 +277,7 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
                 @Suppress("DEPRECATION")
                 startActivityForResult(i, PICK_ART_FOLDER)
             } catch (_: Exception) {
-                Toast.makeText(this, "Folder picker not available", Toast.LENGTH_SHORT).show()
+                Notes.show(this, "Folder picker not available")
             }
         }
     }
@@ -295,7 +296,7 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
                 @Suppress("DEPRECATION")
                 startActivityForResult(i, PICK_IMAGE)
             } catch (_: Exception) {
-                Toast.makeText(this, "No file picker found", Toast.LENGTH_SHORT).show()
+                Notes.show(this, "No file picker found")
             }
         }
     }
@@ -325,7 +326,7 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION), PICK_FOLDER)
         } catch (_: Exception) {
-            Toast.makeText(this, "Folder picker not available", Toast.LENGTH_SHORT).show()
+            Notes.show(this, "Folder picker not available")
         }
     }
 
@@ -353,7 +354,7 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
             } catch (_: Exception) { false }
         }
         if (!opened) { onRomAccess = null; return false }
-        Toast.makeText(this, "Let emulators open your games: pick your games folder, then “Use this folder” → Allow", Toast.LENGTH_LONG).show()
+        Notes.show(this, "Let emulators open your games: pick your games folder, then “Use this folder” → Allow", long = true, orAndroid = true)
         return true
     }
 

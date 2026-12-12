@@ -6,7 +6,6 @@ import android.graphics.RectF
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.widget.Toast
 import kotlin.math.min
 
 /** A small pop-up list of actions (long-press menu). Works with touch and the controller. */
@@ -198,7 +197,7 @@ object Menus {
     /** Takes a pinned shortcut (a Winlator game …) off Twin. The app can add it again. */
     fun removeShortcut(ctx: Context, app: AppEntry) {
         LauncherState.removeShortcut(app)
-        Toast.makeText(ctx, "Removed “${app.label}”", Toast.LENGTH_SHORT).show()
+        Notes.show(ctx, "Removed “${app.label}”")
     }
 
     /** Y → Top screen background (folders and apps; games have it under "Box art, background & logo"). */
@@ -207,7 +206,7 @@ object Menus {
         list += "From SteamGridDB…" to { Picker.openBackground(ctx, item.key, item.title, item.title) }
         list += "Choose a picture from my files…" to {
             (ctx as? ImagePicking)?.pickImage { uri -> Backgrounds.save(ctx, item.key, uri) }
-                ?: Toast.makeText(ctx, "No file picker here", Toast.LENGTH_SHORT).show()
+                ?: Notes.show(ctx, "No file picker here")
         }
         if (Backgrounds.has(item.key)) list += "Remove background" to { Backgrounds.remove(item.key); Sounds.ok() }
         host?.show("${item.title}: top screen background", list)
@@ -228,7 +227,7 @@ object Menus {
         list += "     From SteamGridDB…" to { Picker.openFolderIcon(ctx, sys) }
         list += "     From my files…" to {
             (ctx as? ImagePicking)?.pickImage { uri -> FolderIcons.save(ctx, sys.id, uri) }
-                ?: Toast.makeText(ctx, "No file picker here", Toast.LENGTH_SHORT).show()
+                ?: Notes.show(ctx, "No file picker here")
         }
         host?.show("${sys.name} folder icon" + if (own) " (your picture now)" else "", list)
     }
@@ -258,9 +257,9 @@ object Menus {
         val list = ArrayList<Pair<String, () -> Unit>>()
         for (a in apps) list += a.label to {
             st.setCustomEmu(sys, a)
-            Toast.makeText(ctx, "${a.label} will open your ${sys.short} games", Toast.LENGTH_SHORT).show()
+            Notes.show(ctx, "${a.label} will open your ${sys.short} games")
         }
-        if (list.isEmpty()) { Toast.makeText(ctx, "Apps are still loading", Toast.LENGTH_SHORT).show(); return }
+        if (list.isEmpty()) { Notes.show(ctx, "Apps are still loading"); return }
         host?.show("Which app plays ${sys.short} games?", list)
     }
 

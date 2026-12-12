@@ -8,7 +8,6 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.widget.Toast
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -264,7 +263,7 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
         Ui.textCentered(c, Ui.ellipsize(label, text, r.width() - r.height() * 0.4f), r.centerX(), r.centerY(), text)
     }
 
-    protected fun toast(s: String) = Toast.makeText(context, s, Toast.LENGTH_SHORT).show()
+    protected fun toast(s: String) = Notes.show(context, s)
 }
 
 /** Strip above the bottom grid: All / Favorites filters and the sort button. */
@@ -617,14 +616,14 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
     private fun cleanGone() {
         val ctx = context
         if (!st.libraryComplete) {
-            android.widget.Toast.makeText(ctx, if (st.scanning) "Your games are being looked for: try again in a moment"
-                else "A games folder can't be read right now (SD card?): try again once it's there", android.widget.Toast.LENGTH_LONG).show()
+            Notes.show(ctx, if (st.scanning) "Your games are being looked for: try again in a moment"
+                else "A games folder can't be read right now (SD card?): try again once it's there", long = true)
             return
         }
         Sounds.ok()
         Art.findGone(st.allGamePaths()) { files, bytes ->
             if (files.isEmpty()) {
-                android.widget.Toast.makeText(ctx, "None: every picture belongs to one of your games", android.widget.Toast.LENGTH_SHORT).show()
+                Notes.show(ctx, "None: every picture belongs to one of your games")
                 return@findGone
             }
             val mb = if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / 1048576.0) else "${(bytes + 1023) / 1024} KB"
@@ -633,7 +632,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                 .setMessage("${files.size} pictures ($mb) belong to games that aren't in your games any more. Delete them?")
                 .setPositiveButton("Delete") { _, _ ->
                     Art.removeFiles(files) { n ->
-                        android.widget.Toast.makeText(ctx, "$n pictures deleted ($mb)", android.widget.Toast.LENGTH_SHORT).show()
+                        Notes.show(ctx, "$n pictures deleted ($mb)")
                         invalidate()
                     }
                 }

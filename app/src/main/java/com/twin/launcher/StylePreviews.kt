@@ -48,7 +48,7 @@ class StylePreviews(ctx: Context) {
     fun check(tw: Int, bw: Int) {
         val st = LauncherState
         val k = listOf(st.selectedItem()?.key, tw, bw, st.theme, st.accent, st.cornerPct, st.bottomStyle,
-            st.tab?.id, st.visible.size, st.onlyAllGames, st.gridSize, Art.epoch, Art.gameRev, topW, topH, st.gridStyle, FreeGrid.rev, st.squarePics).joinToString("|")
+            st.tab?.id, st.visible.size, st.onlyAllGames, st.gridSize, Art.epoch, Art.gameRev, topW, topH, st.gridStyle, FreeGrid.rev, st.squarePics, st.namesRev).joinToString("|")
         if (k != key) {
             key = k
             tops.clear(); bottoms.clear(); waiting.clear()
@@ -59,7 +59,7 @@ class StylePreviews(ctx: Context) {
     fun checkLooks(bw: Int, nw: Int) {
         val st = LauncherState
         val k = listOf(st.selectedItem()?.key, bw, nw, st.theme, st.accent, st.cornerPct, st.topStyle,
-            st.tab?.id, st.visible.size, st.onlyAllGames, st.gridSize, Art.epoch, Art.gameRev, topW, topH, st.gridStyle, FreeGrid.rev, st.squarePics).joinToString("|")
+            st.tab?.id, st.visible.size, st.onlyAllGames, st.gridSize, Art.epoch, Art.gameRev, topW, topH, st.gridStyle, FreeGrid.rev, st.squarePics, st.namesRev).joinToString("|")
         if (k != lookKey) {
             lookKey = k
             looks.clear(); waitingLooks.clear(); now = null; nowWaiting = false

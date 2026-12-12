@@ -12,7 +12,6 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.Display
-import android.widget.Toast
 import java.io.File
 
 /** Opening games and apps, and finding the Thor's bottom screen. */
@@ -434,7 +433,7 @@ object Launch {
         }
     }
 
-    private fun toast(ctx: Context, s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()
+    private fun toast(ctx: Context, s: String) = Notes.show(ctx, s, long = true)
 
     /** The second built-in screen (bottom screen on the Thor), or null in single-screen mode. */
     fun secondaryDisplay(ctx: Context): Display? {

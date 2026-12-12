@@ -256,9 +256,12 @@ object Art {
     /** "Golden Sun" → safe for any file system (SD cards too). */
     private fun safeName(title: String) = title.replace(Regex("""[\\/:*?"<>|\[\]]"""), "").trim().take(60).ifEmpty { "Game" }
 
-    /** Where the picture of this kind is stored: "Golden Sun [1a2b3c4d] box.webp" (easy to find in the folder). */
+    /**
+     * Where the picture of this kind is stored: "Golden Sun [1a2b3c4d] box.webp" (easy to find in the folder).
+     * Always the name from the file (or app), not one you gave the game in Twin: renaming keeps its pictures.
+     */
     private fun file(g: Game, kind: ArtKind, ext: String = "webp"): File? =
-        dir?.let { File(it, "${safeName(g.title)} [${hash(g).take(8)}] ${kind.file}.$ext") }
+        dir?.let { File(it, "${safeName(g.fileTitle)} [${hash(g).take(8)}] ${kind.file}.$ext") }
 
     /** The saved picture of this kind, whatever its format, or null. */
     private fun stored(g: Game, kind: ArtKind): File? = SAVED_EXTS.firstNotNullOfOrNull { e -> file(g, kind, e)?.takeIf { it.isFile } }

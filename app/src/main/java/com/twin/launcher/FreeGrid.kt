@@ -1168,10 +1168,19 @@ object FreeGrid {
 
     /** The list [k] and its widgets, in order, with their sizes (not placed yet); [skip] = leave that one out. */
     private fun seqOf(k: String, items: List<Item>, skip: String?): ArrayList<Cell> {
-        val set = flowSet(k)
         val sizes = sizesOf(k)
-        val n = items.size
-        val ws = set.withIndex().filter { it.value.id != skip }
+        val tiles = ArrayList<Cell>(items.size)
+        for (it in items) {
+            val z = sizes[it.key]
+            tiles.add(Cell(it.key, 0, 0, 0, z?.first ?: 1, z?.second ?: 1))
+        }
+        return withWidgets(flowSet(k).filter { it.id != skip }, tiles)
+    }
+
+    /** The games / apps [tiles] in their order, with the widgets [set] put in at their places ([FlowWidget.pos]). */
+    private fun withWidgets(set: List<FlowWidget>, tiles: List<Cell>): ArrayList<Cell> {
+        val n = tiles.size
+        val ws = set.withIndex()
             .sortedWith(compareBy<IndexedValue<FlowWidget>>({ min(it.value.pos, n) }, { it.index })).map { it.value }
         val out = ArrayList<Cell>(n + ws.size)
         var j = 0
@@ -1180,17 +1189,16 @@ object FreeGrid {
                 val w = ws[j++]
                 out.add(Cell(w.id, 0, 0, 0, w.w, w.h, w.kind, w.extra))
             }
-            if (i < n) {
-                val key = items[i].key
-                val z = sizes[key]
-                out.add(Cell(key, 0, 0, 0, z?.first ?: 1, z?.second ?: 1))
-            }
+            if (i < n) out.add(tiles[i])
         }
         return out
     }
 
-    /** Column by column, top to bottom: each tile in the first free spot (a tile never crosses a page). */
-    private fun pack(l: FreeLayout, seq: List<Cell>): List<Cell> {
+    /**
+     * Column by column, top to bottom: each tile in the first free spot (a tile never crosses a page).
+     * [stopAt]: stop once that tile is placed (the ones after it aren't placed).
+     */
+    private fun pack(l: FreeLayout, seq: List<Cell>, stopAt: String? = null): List<Cell> {
         val occ = Occupancy()
         var p0 = 0
         var c0 = 0
@@ -1210,6 +1218,7 @@ object FreeGrid {
                 if (r < 0) c++
             }
             cl.p = p; cl.c = c; cl.r = r
+            if (cl.id == stopAt) break
             occ.add(cl)
             // The first column with a free cell (where the next tile starts looking)
             while (full(p0, c0)) {
@@ -1362,12 +1371,17 @@ object FreeGrid {
 
     // ---- moving / resizing in Scroll / Pages: widgets and games (finger or D-pad)
 
-    /** What you move in Scroll / Pages: [slot] = its place in the list without it. */
+    /**
+     * What you move in Scroll / Pages. [slot]: a widget's place in the list without it; a game's number among the
+     * games (the widgets keep their places while a game moves past them, so they don't jump).
+     */
     class FlowCarry(val mode: Int, val key: String, val layout: FreeLayout, val id: String, val widget: FlowWidget?,
                     val base: List<Cell>, val placed: List<Cell>, val startSlot: Int, val w0: Int, val h0: Int) {
         var slot = startSlot
         var w = w0
         var h = h0
+        /** The finger's last cell (page, column, row), so moving within one cell does nothing. */
+        var lastSpot: Triple<Int, Int, Int>? = null
     }
     var fcarry: FlowCarry? = null; private set
 
@@ -1387,7 +1401,8 @@ object FreeGrid {
         val base = full.filter { it.id != id }
         val placed = pack(l, base.map { it.copy() })
         val now = full[at]
-        fcarry = FlowCarry(mode, l.key, l, id, w, base, placed, at, w?.w ?: now.w, w?.h ?: now.h)
+        val start = if (w != null) at else full.subList(0, at).count { it.widget == null }
+        fcarry = FlowCarry(mode, l.key, l, id, w, base, placed, start, w?.w ?: now.w, w?.h ?: now.h)
         flowPreview()
         changed()
         return true
@@ -1395,11 +1410,52 @@ object FreeGrid {
 
     private fun flowPreview() {
         val k = fcarry ?: return
-        val seq = ArrayList<Cell>(k.base.size + 1)
-        for (c in k.base) seq.add(c.copy())
+        k.layout.shown = pack(k.layout, flowSeq(k, k.slot))
+    }
+
+    /** The list and its widgets with what you carry put in at slot [s] (see [FlowCarry]), not placed yet. */
+    private fun flowSeq(k: FlowCarry, s: Int): ArrayList<Cell> {
         val m = k.widget?.let { Cell(k.id, 0, 0, 0, k.w, k.h, it.kind, it.extra) } ?: Cell(k.id, 0, 0, 0, k.w, k.h)
-        seq.add(k.slot.coerceIn(0, k.base.size), m)
-        k.layout.shown = pack(k.layout, seq)
+        if (k.widget != null) {
+            val seq = ArrayList<Cell>(k.base.size + 1)
+            for (c in k.base) seq.add(c.copy())
+            seq.add(s.coerceIn(0, k.base.size), m)
+            return seq
+        }
+        val games = ArrayList<Cell>(k.base.size + 1)
+        for (c in k.base) if (c.widget == null) games.add(c.copy())
+        games.add(s.coerceIn(0, games.size), m)
+        return withWidgets(flowSet(k.key), games)
+    }
+
+    /** The last slot of what you carry (the end of the list). */
+    private fun flowLastSlot(k: FlowCarry) = if (k.widget != null) k.base.size else k.base.count { it.widget == null }
+
+    /** Where what you carry lands with slot [s]. */
+    private fun flowLanding(k: FlowCarry, s: Int): Cell? =
+        pack(k.layout, flowSeq(k, s), stopAt = k.id).firstOrNull { it.id == k.id }
+
+    /**
+     * The slot that puts what you carry at [at] (its top-left cell): looked for near [guess], [span] slots each way;
+     * if no slot puts it exactly there, the one that puts it nearest.
+     */
+    private fun flowSlotFor(k: FlowCarry, at: Cell, guess: Int, span: Int): Int {
+        val l = k.layout
+        fun gx(e: Cell) = (if (l.paged) e.p * l.cols else 0) + e.c
+        val last = flowLastSlot(k)
+        val g0 = guess.coerceIn(0, last)
+        var best = k.slot
+        var bestD = Int.MAX_VALUE
+        for (d in 0..span) {
+            for (s in if (d == 0) intArrayOf(g0) else intArrayOf(g0 - d, g0 + d)) {
+                if (s < 0 || s > last) continue
+                val e = flowLanding(k, s) ?: continue
+                val dist = abs(gx(e) - gx(at)) * 2 + abs(e.r - at.r)
+                if (dist == 0) return s
+                if (dist < bestD || (dist == bestD && abs(s - k.slot) < abs(best - k.slot))) { bestD = dist; best = s }
+            }
+        }
+        return best
     }
 
     /** The finger is over page [p], column [c], row [r]: the tile goes there in the list (the others flow around). */
@@ -1409,10 +1465,17 @@ object FreeGrid {
         val at = Cell("", max(0, p), if (l.paged) c.coerceIn(0, l.cols - 1) else max(0, c), r.coerceIn(0, l.rows - 1), 1, 1)
         // Before the first tile (in list order) that sits at or after that cell. (Counting the tiles before the cell
         // is wrong when a later game filled a gap left earlier by a big tile.)
+        val spot = Triple(at.p, at.c, at.r)
+        if (spot == k.lastSpot) return                   // same cell as a moment ago
+        k.lastSpot = spot
         var t = k.placed.indexOfFirst { READING.compare(it, at) >= 0 }
         if (t < 0) t = k.placed.size
-        if (t == k.slot) return
-        k.slot = t
+        val guess = if (k.widget != null) t else k.base.subList(0, t).count { it.widget == null }
+        // A widget: there in the list (as before). A game: exactly on that cell, if a slot near that one puts it there
+        // (the widgets stay put while it moves, so it can differ by a few from the list without it)
+        val s = if (k.widget != null) guess else flowSlotFor(k, at, guess, k.layout.rows * 2 + 4)
+        if (s == k.slot) return
+        k.slot = s
         flowPreview()
         changed()
     }
@@ -1439,10 +1502,32 @@ object FreeGrid {
         changed()
     }
 
-    /** D-pad while carrying: [n] places later (earlier if negative) in the list. */
-    private fun flowStep(n: Int): Boolean {
+    /**
+     * D-pad while carrying: one cell that way ([dx] columns, [dy] rows; L1 / R1: a page), jumping over a widget in
+     * the way. It goes exactly there (the others flow around it, widgets stay put); nearest if it can't.
+     */
+    private fun flowMove(dx: Int, dy: Int, page: Boolean = false): Boolean {
         val k = fcarry ?: return false
-        val s = (k.slot + n).coerceIn(0, k.base.size)
+        val l = k.layout
+        val cur = l.shown.firstOrNull { it.id == k.id } ?: return false
+        val cols = l.cols
+        // Columns counted across pages (pages side by side); the last one it may go to
+        var g = (if (l.paged) cur.p * cols else 0) + cur.c
+        val lastG = if (l.paged) (flowMaxPage() + 1) * cols - 1
+            else (k.placed.maxOfOrNull { it.c + it.w - 1 } ?: -1) + 1
+        var r = cur.r
+        var at: Cell
+        while (true) {
+            g += dx
+            r += dy
+            if (page) g = g.coerceIn(0, lastG)
+            if (r < 0 || r + cur.h > l.rows || g < 0 || g > lastG) return false
+            at = if (l.paged) Cell("", g / cols, g % cols, r, cur.w, cur.h) else Cell("", 0, g, r, cur.w, cur.h)
+            if (l.paged && at.c + cur.w > cols) { if (page || dx == 0) return false; continue }
+            val onWidget = l.shown.any { it.id != k.id && it.widget != null && it.overlaps(at) }
+            if (!onWidget || page) break
+        }
+        val s = flowSlotFor(k, at, k.slot, if (page) l.rows * cols * 2 + 8 else l.rows * 4 + 8)
         if (s == k.slot) return false
         k.slot = s
         flowPreview()
@@ -1457,9 +1542,7 @@ object FreeGrid {
         fcarry = null
         val resized = k.w != k.w0 || k.h != k.h0
         if (k.slot == k.startSlot && !resized) { flowRev++; changed(); return }
-        val seq = ArrayList<Cell>(k.base)
-        val m = k.widget?.let { Cell(k.id, 0, 0, 0, k.w, k.h, it.kind, it.extra) } ?: Cell(k.id, 0, 0, 0, k.w, k.h)
-        seq.add(k.slot.coerceIn(0, k.base.size), m)
+        val seq = flowSeq(k, k.slot)
         k.widget?.let { it.w = k.w; it.h = k.h }
         if (k.widget == null && resized) setItemSize(k.key, k.id, k.w, k.h)
         applySeq(k.key, seq)
@@ -1490,14 +1573,13 @@ object FreeGrid {
             if (first && (keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK)) { flowCancel(); Sounds.move() }
             return true
         }
-        val rows = k.layout.rows
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (flowStep(-rows)) Sounds.move()
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (flowStep(rows)) Sounds.move()
-            KeyEvent.KEYCODE_DPAD_UP -> if (flowStep(-1)) Sounds.move()
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (flowStep(1)) Sounds.move()
-            KeyEvent.KEYCODE_BUTTON_L1 -> if (first && flowStep(-rows * k.layout.cols)) Sounds.move()
-            KeyEvent.KEYCODE_BUTTON_R1 -> if (first && flowStep(rows * k.layout.cols)) Sounds.move()
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (flowMove(-1, 0)) Sounds.move()
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (flowMove(1, 0)) Sounds.move()
+            KeyEvent.KEYCODE_DPAD_UP -> if (flowMove(0, -1)) Sounds.move()
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (flowMove(0, 1)) Sounds.move()
+            KeyEvent.KEYCODE_BUTTON_L1 -> if (first && flowMove(-k.layout.cols, 0, page = true)) Sounds.move()
+            KeyEvent.KEYCODE_BUTTON_R1 -> if (first && flowMove(k.layout.cols, 0, page = true)) Sounds.move()
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START -> if (first) { flowDrop(); Sounds.ok() }
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (first) { flowCancel(); Sounds.move() }

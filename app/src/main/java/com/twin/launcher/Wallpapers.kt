@@ -10,7 +10,6 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -184,7 +183,7 @@ object Wallpapers {
                 val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception()
                 saveBytes(s, bytes)
             } catch (_: Throwable) { false }
-            if (!ok) main.post { Toast.makeText(app, "Couldn't use that picture", Toast.LENGTH_SHORT).show() }
+            if (!ok) main.post { Notes.show(app, "Couldn't use that picture") }
         }
     }
 

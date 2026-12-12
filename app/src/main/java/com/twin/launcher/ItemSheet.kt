@@ -10,7 +10,6 @@ import android.graphics.Typeface
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
-import android.widget.Toast
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -527,6 +526,13 @@ object ItemSheets {
                         onSeg = { Framing.setUsesBox(g, it == 1) }),
                 ))
                 val rows = ArrayList<SheetRow>()
+                // Your own name (Twin only: the file stays as it is), and the way back to the file's / app's name
+                rows += SheetRow("text", "Change name", nav = true) { rename(ctx, g) }
+                if (st.isRenamed(g)) {
+                    rows += SheetRow("refresh", if (g.isApp) "Use the app's name" else "Use the file's name", value = g.fileTitle) {
+                        st.setGameName(g, "")
+                    }
+                }
                 val sys = item.system
                 if (!g.isApp && sys != null) {
                     rows += SheetRow("pad", "Emulator", value = st.emuFor(sys)?.name ?: "none installed", nav = true, stay = true) {
@@ -570,7 +576,7 @@ object ItemSheets {
                 val app = item.app
                 val docked = st.isDocked(app)
                 quick += SheetQuick("pin", if (docked) "In the dock" else "Pin to dock", on = docked, stay = true) {
-                    if (!st.toggleDock(app)) Toast.makeText(ctx, "The dock is full", Toast.LENGTH_SHORT).show()
+                    if (!st.toggleDock(app)) Notes.show(ctx, "The dock is full")
                 }
                 if (twoScreens(ctx)) {
                     // The other screen than where "Open" goes
@@ -583,7 +589,7 @@ object ItemSheets {
                         if (inGames) st.removeGameApp(app.key)
                         else {
                             st.addGameApp(app)
-                            Toast.makeText(ctx, "Added to your games – press Y on it there for box art", Toast.LENGTH_LONG).show()
+                            Notes.show(ctx, "Added to your games – press Y on it there for box art", long = true)
                         }
                     },
                     SheetRow("wall", "Top screen background", nav = true) { Menus.background(ctx, item) },
@@ -597,12 +603,20 @@ object ItemSheets {
                 if (app.shortcut != null) last += SheetRow("trash", "Remove shortcut", red = true) { Menus.removeShortcut(ctx, app) }
                 if (st.tab?.isApps == true && st.isAppShown(app)) last += SheetRow("hide", "Hide from •••", red = true) {
                     st.setAppShown(app, false)
-                    Toast.makeText(ctx, "Hidden. Show it again: Settings → Home & system → Choose which apps show", Toast.LENGTH_LONG).show()
+                    Notes.show(ctx, "Hidden. Show it again: Settings → Home & system → Choose which apps show", long = true)
                 }
                 if (last.isNotEmpty()) secs += SheetSection(null, last)
             }
         }
         return SheetPage(item.title, kind, chips, art, quick, secs)
+    }
+
+    /** A text box with the game's name: Save shows your name everywhere in Twin; empty = the file's (app's) name again. */
+    private fun rename(ctx: Context, g: Game) {
+        val from = if (g.isApp) "the app" else "the file"
+        Picker.textDialog(ctx, "Game name", g.title, "Save",
+            message = "Only Twin shows this name ($from isn't changed).\n" +
+                "Name from $from: ${g.fileTitle}\nLeave it empty to use that name again.") { st.setGameName(g, it) }
     }
 
     /** Inside the options: the emulators for [sys] (✓ = in use). */

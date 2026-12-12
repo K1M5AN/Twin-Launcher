@@ -115,6 +115,13 @@ object Sgdb {
         if (store.matches.remove(g.key) != null) Db.removeMatch(g.key)
     }
 
+    /** You renamed [g]: its match, "not found" and "no picture" marks go, so the next search uses the new name. */
+    fun forgetSearch(g: Game) {
+        forgetMatch(g)
+        if (store.misses.remove(g.key)) Db.removeMiss(g.key)
+        for (k in ArtKind.entries) noPicKey(g, k).let { if (store.noPics.remove(it)) Db.removeNoPic(it) }
+    }
+
     var autoScrape: Boolean
         get() = prefs.getBoolean("sgdbAuto", false)
         set(v) { prefs.edit().putBoolean("sgdbAuto", v).apply() }

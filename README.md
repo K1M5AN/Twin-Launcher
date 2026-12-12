@@ -13,6 +13,13 @@ drawn once and kept on the graphics chip, so sliding the grid only moves a ready
 cursor blinks, only that small part is drawn again, not the whole screen. The top screen isn't redrawn
 for every tile picture that loads on the bottom screen.
 
+## What's new
+
+- **1.1.3** – Edit in Scroll / Pages: moving a game with the D-pad goes one cell at a time, over a Clock or other
+  widget, and the widgets no longer jump around while games pass them (dragging with a finger lands exactly on the cell).
+- **1.1.2** – Twin's short messages show on Twin's own screen, never over a game or app on the other one.
+- **1.1.1** – **Change a game's name** (Y → Change name), see below.
+
 ## What you get (3DS style)
 
 **Top screen: the selected game, big** (thirteen looks, in Settings → Look & sound → Top screen)
@@ -129,6 +136,9 @@ for every tile picture that loads on the bottom screen.
     Last played widget right after the selected tile; **X** or the **◢** corner resizes any tile, games too (1×2 = tall grid,
     2×1 = background); drag a widget to move it, hold a game and drag it to reorder; **✕** removes a widget; **Done** /
     **Y** ends it. The games keep their order and flow around. Scroll and Pages share one layout per screen and per list.
+    Moving a game (**A** pick up, D-pad, **A** drop): each press moves it one cell that way, and over a widget in the
+    way (Down from above a Clock puts it right under the Clock). Widgets stay where they are while games move past them
+    (a game made bigger than 1×1 can still shift them). **L1 / R1**: the same cell on the page before / after.
   - **Widgets**: outside Edit the ring skips the Clock (a tap shows the time); Last played is like a game (A launches it), and every top-screen style shows its game (the games
     around it, a chapter or case-file number: from that game's place in the list).
     Nothing played yet: it shows a game picked at random ("Random game"); once you play one, it shows the last one you played.
@@ -154,7 +164,9 @@ for every tile picture that loads on the bottom screen.
   - **Hold a game and let go** (or press **Y**) to open its Options, a card on the look's own background (solid, no
     blur): the game's picture, system, play time and ★ at the top; big buttons for **Launch · Favorite · Move · Edit
     layout**; then **Pictures** (Box art, background & logo › · Move the top picture › · Top picture: Background | Box
-    art, only when it changes something – see below), **Game** (Emulator › opens the list right in the card · All PS2 games in a folder: a switch · Now playing screen ›: this game's own, see
+    art, only when it changes something – see below), **Game** (Change name ›: your own name for the game, shown and
+    sorted everywhere in Twin – the file isn't renamed, its pictures, play time and favorite stay; then Use the file's name
+    brings the old one back · Emulator › opens the list right in the card · All PS2 games in a folder: a switch · Now playing screen ›: this game's own, see
     [Now playing](#now-playing-while-a-game-plays)) and **Hide this
     game**. Apps: **Open · Favorite · Pin to dock · the other screen**, then In the game list, Top screen background,
     App info. D-pad + **A** choose, **B** back / close, **Y** close; or touch (tap outside the card closes it).
@@ -190,6 +202,10 @@ the grid moves to the top screen by itself.
 - Tapping the same app that's already on top just brings it back up there.
 - Want the other screen? Press **Y** on the app: **Open on top screen** / **Open on bottom screen**.
 - Don't like it? **Settings → Home & system → Top screen already in use → New apps replace the top one**.
+- Twin's short messages ("Saved", "The dock is full" …) show on Twin's own screen, never over a game or app:
+  on the screen you used, or on the other one if a game or app is there. If an app covers that screen while a
+  message is showing, the message moves to the other screen. If Twin is on neither screen, it shows only if
+  Twin comes back within those few seconds (the folder picker's own hint still shows over the picker).
 
 ## When an app is on the bottom screen
 
@@ -287,6 +303,15 @@ Extras:
 - `.cue` / `.m3u` / `.gdi` games show once. Their track and disc files are hidden.
 - **Box art:** see the next section (SteamGridDB), or put your own image with the same name next to the ROM
   (`Golden Sun.png` next to `Golden Sun.gba`, or in `media/covers`). ES-DE's `downloaded_media` works too.
+
+## Change a game's name
+
+Wrong or ugly name? Press **Y** on the game → **Change name**, type the new name, **Save**.
+
+- Only Twin shows the new name (tiles, top screen, A–Z order). The ROM file isn't renamed.
+- Its box art, play time, favorite and place in your own order stay.
+- SteamGridDB searches the new name next time (what it found under the old name is forgotten).
+- Back to the old name: **Y → Use the file's name** (Android games: **Use the app's name**), or save an empty name.
 
 ## Android games (Play Store) in your game list
 
@@ -487,7 +512,7 @@ Add or change emulators in `Systems.kt`. Each one is a single line.
 | Left stick | Like the D-pad: one step when pushed, then repeating – **push it further to go faster** |
 | Right stick | Like the D-pad, **fast**: for long lists, Settings and the grid (pads whose L2 / R2 are separate axes; pads whose L2 / R2 are only buttons once the stick has rested a moment; not pads that send L2 / R2 on the right stick's axes) |
 | A | Play / open |
-| **Y** | **Options** for the selected game/app (like Cocoon): Launch · Favorite · Move · Edit layout · Box art, background & logo · Move the top picture · Emulator · Hide (apps: Open, Favorite, Pin to dock, the other screen, App info). In the card: **B** back / close, **Y** close |
+| **Y** | **Options** for the selected game/app (like Cocoon): Launch · Favorite · Move · Edit layout · Box art, background & logo · Move the top picture · Change name · Emulator · Hide (apps: Open, Favorite, Pin to dock, the other screen, App info). In the card: **B** back / close, **Y** close |
 | SELECT | Quick favorite on/off |
 | L1 / R1 | Filters: All games ↔ Favorites (when it shows) · in Settings, the Y card, the picture picker and long menus: **a page up / down** |
 | **L2 / R2** | Up to the **dock** (on the icon you were on last). In the dock: **L2** = the app on the left, **R2** = the app on the right (round the ends). **▼** or **B** back to the games |

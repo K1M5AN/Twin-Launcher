@@ -9,7 +9,6 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.widget.Toast
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -201,7 +200,7 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
             id == "plus" -> {
                 st.openApps()
                 Sounds.ok()
-                Toast.makeText(context, "Hold an app, then choose \"Pin to dock\"", Toast.LENGTH_LONG).show()
+                Notes.show(context, "Hold an app, then choose \"Pin to dock\"", long = true)
             }
             id == "apps" -> { if (st.tab?.isApps == true) st.closeApps() else st.openApps(); Sounds.ok() }
             id == "options" -> { st.setOptions(true); Sounds.ok() }

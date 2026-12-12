@@ -224,6 +224,10 @@ object Db {
             ContentValues().apply { put("key", key) }, SQLiteDatabase.CONFLICT_IGNORE)
     }
 
+    fun removeMiss(key: String) = background { db().delete("sgdb_miss", "key = ?", arrayOf(key)) }
+
+    fun removeNoPic(key: String) = background { db().delete("sgdb_nopic", "key = ?", arrayOf(key)) }
+
     fun clearMisses() = background {
         db().delete("sgdb_miss", null, null)
         db().delete("sgdb_nopic", null, null)

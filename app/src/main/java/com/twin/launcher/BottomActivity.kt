@@ -11,7 +11,6 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.Toast
 
 /**
  * Bottom screen (3DS style): a touch grid with all your games, filters on top.
@@ -176,6 +175,11 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
         if (!hasFocus) Controls.releaseSticks()      // a stick held as something else opens never keeps pressing
     }
 
+    override fun onPause() {
+        Notes.notInFront(this)  // an app or a game is coming up here: a message showing moves to the top screen
+        super.onPause()
+    }
+
     override fun onStop() {
         st.saveNow()            // an app or a game is taking this screen (or it went off): nothing waits to be saved
         if (shownBy === this) { shownBy = null; shownOnDisplay = -1 }
@@ -186,6 +190,7 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
 
     override fun onResume() {
         super.onResume()
+        Notes.inFront(this)     // Twin's messages may show up here again
         window.insetsController?.let {
             it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -217,7 +222,7 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
                 @Suppress("DEPRECATION")
                 startActivityForResult(i, PICK_FOLDER)
             } catch (_: Exception) {
-                Toast.makeText(this, "Folder picker not available", Toast.LENGTH_SHORT).show()
+                Notes.show(this, "Folder picker not available")
             }
         }
     }
@@ -261,7 +266,7 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
                 @Suppress("DEPRECATION")
                 startActivityForResult(i, PICK_ART_FOLDER)
             } catch (_: Exception) {
-                Toast.makeText(this, "Folder picker not available", Toast.LENGTH_SHORT).show()
+                Notes.show(this, "Folder picker not available")
             }
         }
     }
@@ -281,7 +286,7 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
                 @Suppress("DEPRECATION")
                 startActivityForResult(i, PICK_IMAGE)
             } catch (_: Exception) {
-                Toast.makeText(this, "No file picker found", Toast.LENGTH_SHORT).show()
+                Notes.show(this, "No file picker found")
             }
         }
     }

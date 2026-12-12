@@ -103,6 +103,8 @@ object LauncherState {
     const val SORT_SYSTEM = 1
     const val SORT_CUSTOM = 2
     const val MAX_DOCK = 8
+    /** The longest name you can give a game. */
+    const val MAX_NAME = 120
     const val DEFAULT_CORNERS = 32
 
     private val main = Handler(Looper.getMainLooper())
@@ -229,6 +231,10 @@ object LauncherState {
     private val dock = ArrayList<String>()
     private var dockReady = false
     private val hidden = LinkedHashSet<String>()
+    /** Your own names for games (Y → Change name): game path → name. The files stay as they are. */
+    private val names = LinkedHashMap<String, String>()
+    /** Goes up when you rename a game (pictures that show names, like Settings' style previews, are made again). */
+    var namesRev = 0; private set
     /** Apps you took out of ••• Apps (they still open from the dock and Favorites). */
     private val hiddenApps = LinkedHashSet<String>()
     /** Systems whose games sit together in one folder tile on "All games" (e.g. "ps2"). */
@@ -490,6 +496,11 @@ object LauncherState {
         customOrder.addAll(list("order"))
         appOrder.addAll(list("appOrder"))
         hidden.addAll(list("hidden"))
+        for (line in list("names")) {
+            // "path<TAB>name": the name never has a tab (they're taken out), a path could
+            val i = line.lastIndexOf('\t')
+            if (i > 0 && i < line.length - 1) names[line.substring(0, i)] = line.substring(i + 1)
+        }
         hiddenApps.addAll(list("hiddenApps"))
         grouped.addAll(list("groups"))
         gameApps.addAll(list("gameApps"))
@@ -1126,7 +1137,10 @@ object LauncherState {
         val appGames = gameApps.mapNotNull { k ->
             byAppKey[k]?.let { Game(Game.APP_PREFIX + k, if (it.isPc) Game.PC else Game.ANDROID, it.label) }
         }
-        games = (romGames + appGames).sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+        // Games you renamed show (and sort by) your name; the file's name stays in fileTitle (their pictures use it)
+        games = (romGames + appGames).let { all ->
+            if (names.isEmpty()) all else all.map { g -> names[g.path]?.let { Game(g.path, g.system, it, g.fileTitle) } ?: g }
+        }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
         gameByKey = games.associateBy { it.key }
         val gameItems = games.filter { it.key !in hidden }.map { GameItem(it) }.onEach { byKey[it.key] = it }
         if (!dockReady && allApps.isNotEmpty()) fillDefaultDock()
@@ -1544,6 +1558,23 @@ object LauncherState {
     fun hide(item: GameItem) {
         hidden.add(item.key)
         saveList("hidden", hidden)
+        rebuildTabs()
+    }
+
+    /** True if you gave [g] your own name. */
+    fun isRenamed(g: Game) = names.containsKey(g.path)
+
+    /**
+     * Shows [g] as [name] everywhere in Twin (the file isn't touched). Empty, or the file's own name: back to that.
+     * What SteamGridDB found (or didn't) under the old name is forgotten, so the next search uses the new one.
+     */
+    fun setGameName(g: Game, name: String) {
+        val n = name.replace(Regex("""[\t\r\n]+"""), " ").trim().take(MAX_NAME)
+        val changed = if (n.isEmpty() || n == g.fileTitle) names.remove(g.path) != null else names.put(g.path, n) != n
+        if (!changed) return
+        namesRev++
+        saveList("names", names.map { (path, v) -> path + "\t" + v })
+        Sgdb.forgetSearch(g)
         rebuildTabs()
     }
 

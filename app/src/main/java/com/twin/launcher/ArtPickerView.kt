@@ -17,7 +17,6 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.Toast
 import kotlin.math.max
 import kotlin.math.min
 
@@ -293,7 +292,7 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
                 if (id != request) return@post
                 busy = null
                 result.onSuccess { n ->
-                    Toast.makeText(context, if (n == 0) "Nothing new found" else "Added $n picture" + (if (n > 1) "s" else ""), Toast.LENGTH_SHORT).show()
+                    Notes.show(context, if (n == 0) "Nothing new found" else "Added $n picture" + (if (n > 1) "s" else ""))
                 }.onFailure { error = it.message ?: "Couldn't fill the boxes" }
                 invalidate()
             }
@@ -673,7 +672,7 @@ object Picker {
         ) { key ->
             Sgdb.saveApiKey(key) { saved ->
                 if (!saved && key.isNotEmpty()) {
-                    Toast.makeText(ctx, "This phone can't store the key safely, so Twin keeps it only until it restarts", Toast.LENGTH_LONG).show()
+                    Notes.show(ctx, "This phone can't store the key safely, so Twin keeps it only until it restarts", long = true)
                 }
             }
             clearClipboardIf(ctx, key)
@@ -684,10 +683,10 @@ object Picker {
                 val ok = runCatching { Sgdb.search("Tetris"); true }
                 main.post {
                     ok.onSuccess {
-                        Toast.makeText(ctx, "API key works ✓", Toast.LENGTH_SHORT).show()
+                        Notes.show(ctx, "API key works ✓")
                         then?.invoke()
                     }.onFailure {
-                        Toast.makeText(ctx, it.message ?: "Couldn't check the key", Toast.LENGTH_LONG).show()
+                        Notes.show(ctx, it.message ?: "Couldn't check the key", long = true)
                     }
                 }
             }.start()

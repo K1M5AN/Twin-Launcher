@@ -15,7 +15,6 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.widget.Toast
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -442,10 +441,10 @@ object NowPlaying {
     /** Open the editor (on the bottom screen): the default ([forGame] null), or [forGame]'s own. */
     fun openEditor(ctx: Context, forGame: Game?) {
         if (NowPlayingEditView.current == null) {
-            Toast.makeText(ctx, "This is changed on the bottom screen", Toast.LENGTH_SHORT).show(); return
+            Notes.show(ctx, "This is changed on the bottom screen"); return
         }
         val show = forGame ?: game ?: ((LauncherState.selectedItem() as? GameItem)?.game) ?: LauncherState.games.firstOrNull()
-        if (show == null) { Toast.makeText(ctx, "Add some games first", Toast.LENGTH_SHORT).show(); return }
+        if (show == null) { Notes.show(ctx, "Add some games first"); return }
         Menus.sheet?.close(); Menus.host?.close()
         begin(forGame, show)
         Sounds.ok()
@@ -465,7 +464,7 @@ object NowPlaying {
         val msg = finish() ?: return
         if (game != null) { peek = false; dim = false; lastAction = SystemClock.uptimeMillis() }
         Sounds.ok()
-        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+        Notes.show(ctx, msg)
         LauncherState.refreshUi()
     }
 
@@ -1542,8 +1541,8 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         val t = np.things.firstOrNull { it.id == np.sel }
         when {
             id == "done" -> { np.closeEditor(context); return }
-            id == "reset" -> { np.reset(); Sounds.ok(); Toast.makeText(context, "Back to black, nothing on it", Toast.LENGTH_SHORT).show() }
-            id == "default" -> { np.useDefault(); Sounds.ok(); Toast.makeText(context, "Back to the default · Done keeps it", Toast.LENGTH_SHORT).show() }
+            id == "reset" -> { np.reset(); Sounds.ok(); Notes.show(context, "Back to black, nothing on it") }
+            id == "default" -> { np.useDefault(); Sounds.ok(); Notes.show(context, "Back to the default · Done keeps it") }
             id == "bg" -> { backgroundMenu(); return }
             id == "add" -> { addMenu(); return }
             id == "rm" && t != null -> { np.remove(t.id); Sounds.ok() }
@@ -1575,7 +1574,7 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
             mine == null || theirs == null || RectF.intersects(mine, theirs)
         }
         if (can) Sounds.ok() else Sounds.move()          // (the soft one: it was at the end already)
-        if (msg.isNotEmpty()) Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        if (msg.isNotEmpty()) Notes.show(context, msg)
     }
 
     private fun backgroundMenu() {
@@ -1595,11 +1594,11 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
     /** A picture from your files becomes the background: of every game (the default), or of this game only. */
     private fun pickOwnPicture() {
         val host = context as? ImagePicking
-        if (host == null) { Toast.makeText(context, "No file picker here", Toast.LENGTH_SHORT).show(); return }
+        if (host == null) { Notes.show(context, "No file picker here"); return }
         host.pickImage { uri ->
             NpPictures.save(context, uri) { name ->
                 when {
-                    name == null -> Toast.makeText(context, "Couldn't use that picture", Toast.LENGTH_SHORT).show()
+                    name == null -> Notes.show(context, "Couldn't use that picture")
                     NowPlaying.useOwnPicture(name) -> { Sounds.ok(); invalidate() }
                 }
             }
@@ -1641,7 +1640,7 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
             val name = ClockLooks.name(code) + if (code == ClockLooks.MATCH) "  (now ${ClockLooks.forTop(LauncherState.topStyle).label})" else ""
             (if (code == now) "$name  ✓" else name) to {
                 NowPlaying.setClockLook(t, style = code)
-                Toast.makeText(context, "Clock: " + ClockLooks.name(code), Toast.LENGTH_SHORT).show()
+                Notes.show(context, "Clock: " + ClockLooks.name(code))
                 invalidate()
             }
         }
@@ -1657,7 +1656,7 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
             val name = "${f.letter} · ${f.label}"
             (if (f.code == now) "$name  ✓" else name) to {
                 NowPlaying.setClockLook(t, font = f.code)
-                Toast.makeText(context, "Clock font: $name", Toast.LENGTH_SHORT).show()
+                Notes.show(context, "Clock font: $name")
                 invalidate()
             }
         }
@@ -1715,7 +1714,7 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         val list = NowPlaying.KINDS.filter { it != "pic" }.map { k ->
             val on = k != "text" && NowPlaying.things.any { it.kind == k }
             (if (on) "✓  " else "     ") + NowPlaying.label(k) to {
-                NowPlaying.add(k)?.let { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+                NowPlaying.add(k)?.let { msg -> Notes.show(context, msg) }
                 invalidate()
             }
         }.toMutableList()
@@ -1731,16 +1730,16 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
      */
     private fun pickPicture(change: NowPlaying.Thing?) {
         if (change == null && NowPlaying.things.count { it.kind == "pic" } >= NowPlaying.MAX_PICS) {
-            Toast.makeText(context, "Up to ${NowPlaying.MAX_PICS} pictures", Toast.LENGTH_SHORT).show()
+            Notes.show(context, "Up to ${NowPlaying.MAX_PICS} pictures")
             return
         }
         val host = context as? ImagePicking
-        if (host == null) { Toast.makeText(context, "No file picker here", Toast.LENGTH_SHORT).show(); return }
+        if (host == null) { Notes.show(context, "No file picker here"); return }
         host.pickImage { uri ->
             NpPictures.save(context, uri) { name ->
-                if (name == null) { Toast.makeText(context, "Couldn't use that picture", Toast.LENGTH_SHORT).show(); return@save }
+                if (name == null) { Notes.show(context, "Couldn't use that picture"); return@save }
                 val msg = if (change != null) { NowPlaying.changePicture(change, name); null } else NowPlaying.addPicture(name)
-                if (msg != null) Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() else Sounds.ok()
+                if (msg != null) Notes.show(context, msg) else Sounds.ok()
                 invalidate()
             }
         }

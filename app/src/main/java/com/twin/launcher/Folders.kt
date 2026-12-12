@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -67,7 +66,7 @@ object FolderIcons {
                 val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception()
                 saveBytes(id, bytes)
             } catch (_: Throwable) { false }
-            if (!ok) main.post { Toast.makeText(app, "Couldn't use that picture", Toast.LENGTH_SHORT).show() }
+            if (!ok) main.post { Notes.show(app, "Couldn't use that picture") }
         }
     }
 
@@ -142,7 +141,7 @@ object Backgrounds {
                 val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception()
                 saveBytes(key, bytes)
             } catch (_: Throwable) { false }
-            if (!ok) main.post { Toast.makeText(app, "Couldn't use that picture", Toast.LENGTH_SHORT).show() }
+            if (!ok) main.post { Notes.show(app, "Couldn't use that picture") }
         }
     }
 
