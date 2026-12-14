@@ -1192,6 +1192,12 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         st.refreshUi()   // also updates the button hints on the top screen
     }
 
+    /** The dock's keyboard button before Twin keyboard is set up: Home & system, where its 3 steps are. */
+    fun openKeyboardSetup() {
+        group = Group.HOME
+        st.refreshUi()
+    }
+
     override fun onDraw(c: Canvas) {
         btns.clear()
         listMissed = false               // (a list sets it again if it's on the screen)
@@ -1929,6 +1935,26 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                     desc = if (st.appsUseFreeScreen) "New apps and pages open on the bottom" else "New apps and pages replace the top one",
                     seg = listOf("Bottom", "Replace"), segAt = if (st.appsUseFreeScreen) 0 else 1,
                     onSeg = { if ((it == 0) != st.appsUseFreeScreen) st.toggleFreeScreen() }))
+                // Twin keyboard: 3 steps, then where it opens (KeyboardPanel). Each step shows ✓ once done.
+                section("KEYBOARD  (Twin keyboard)")
+                val kb = TwinKeyboard.status(context)
+                row(RowSpec("kb1", "1. Turn on Twin keyboard", if (kb.on) "On ✓" else "Open  ›", if (kb.on) st.accent else null,
+                    ic = "keyboard", desc = "In Android's keyboard list (it shows its usual warning)") {
+                    TwinKeyboard.forgetStatus(); Launch.keyboardSettings(context)
+                })
+                row(RowSpec("kb2", "2. Make it your main keyboard", if (kb.main) "Main ✓" else "Choose  ›", if (kb.main) st.accent else null,
+                    ic = "keyboard", desc = "Android asks which keyboard to use") {
+                    TwinKeyboard.forgetStatus()
+                    if (!TwinKeyboard.enabled(context)) toast("Do step 1 first") else TwinKeyboard.choose(context)
+                })
+                row(RowSpec("kb3", "3. Let it open on the bottom screen", if (kb.overlay) "Allowed ✓" else "Allow  ›", if (kb.overlay) st.accent else null,
+                    ic = "bottom", desc = "Lets it show over an app down there") {
+                    TwinKeyboard.forgetStatus(); Launch.overlaySettings(context)
+                })
+                val kbBottom = KeyboardPanel.onBottom(context)
+                row(RowSpec("kbwhere", "Where it opens", ic = "keyboard", seg = listOf("Bottom screen", "With the app"), segAt = if (kbBottom) 0 else 1,
+                    desc = if (kbBottom) "Lower half of the bottom screen" else "On the app's screen, like other keyboards",
+                    onSeg = { KeyboardPanel.setOnBottom(context, it == 0); st.refreshUi() }))
                 // The bottom screen while a game you started plays up there (two screens only)
                 if (context is BottomActivity) {
                     section("WHILE YOU PLAY")

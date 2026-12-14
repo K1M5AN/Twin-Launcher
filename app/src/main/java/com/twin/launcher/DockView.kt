@@ -17,7 +17,8 @@ import kotlin.math.max
  *  - Tap an icon to open the app.
  *  - Long-press + drag to reorder. Long-press + let go for "Move / Remove from dock / App info".
  *  - Controller: L2 / R2 in and out, ◀ ▶ choose, Y → Move to carry an app with ◀ ▶.
- *  - "+" shows your apps so you can pin more. ••• = all apps, gear = Options.
+ *  - "+" shows your apps so you can pin more. ••• = all apps, keyboard = Twin keyboard (for a game with no text
+ *    box; tap again to hide it, see KeyboardPanel), gear = Options.
  */
 class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
 
@@ -30,6 +31,7 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
     private val slots = ArrayList<RectF>()          // dock icon positions
     private var plusRect: RectF? = null
     private val appsRect = RectF()
+    private val kbRect = RectF()
     private val optRect = RectF()
 
     private val main = Handler(Looper.getMainLooper())
@@ -203,6 +205,7 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
                 Notes.show(context, "Hold an app, then choose \"Pin to dock\"", long = true)
             }
             id == "apps" -> { if (st.tab?.isApps == true) st.closeApps() else st.openApps(); Sounds.ok() }
+            id == "keyboard" -> { Sounds.ok(); KeyboardPanel.dockButton(context) }
             id == "options" -> { st.setOptions(true); Sounds.ok() }
         }
     }
@@ -211,6 +214,7 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
         slots.forEachIndexed { i, r -> if (r.contains(x, y)) return "dock:$i" }
         if (plusRect?.contains(x, y) == true) return "plus"
         if (appsRect.contains(x, y)) return "apps"
+        if (kbRect.contains(x, y)) return "keyboard"
         if (optRect.contains(x, y)) return "options"
         return null
     }
@@ -249,14 +253,19 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
             c.drawRoundRect(rect, shelfR, shelfR, p)
         }
 
-        // Right: ••• and Options (gear)
+        // Right: •••, Twin keyboard and Options (gear)
         optRect.set(w - m - d, cy - d / 2, w - m, cy + d / 2)
-        appsRect.set(optRect.left - gap - d, cy - d / 2, optRect.left - gap, cy + d / 2)
+        kbRect.set(optRect.left - gap - d, cy - d / 2, optRect.left - gap, cy + d / 2)
+        appsRect.set(kbRect.left - gap - d, cy - d / 2, kbRect.left - gap, cy + d / 2)
         val appsOn = st.tab?.isApps == true
         circle(c, appsRect, "apps", if (appsOn) Skins.hi() else Palette.card())
         text.color = skin?.spotInk(appsOn) ?: if (appsOn) (if (board) Board.BG else Palette.onAccent()) else Palette.text()
         text.textSize = d * 0.34f
         Ui.textCentered(c, "•••", appsRect.centerX(), appsRect.centerY(), text)
+        val kbOn = KeyboardPanel.visible
+        circle(c, kbRect, "keyboard", if (kbOn) Skins.hi() else Palette.card())
+        Icons.draw(c, "keyboard", kbRect.centerX(), kbRect.centerY(), d * 0.56f,
+            skin?.spotInk(kbOn) ?: if (kbOn) (if (board) Board.BG else Palette.onAccent()) else Palette.text())
         circle(c, optRect, "options", Palette.card())
         drawGear(c, optRect.centerX(), optRect.centerY(), d * 0.26f, skin?.spotInk(false) ?: Palette.text())
 
@@ -311,6 +320,7 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
         slots.forEachIndexed { i, r -> order.add("dock:$i"); rects.add(r) }
         plusRect?.let { order.add("plus"); rects.add(it) }
         order.add("apps"); rects.add(RectF(appsRect))
+        order.add("keyboard"); rects.add(RectF(kbRect))
         order.add("options"); rects.add(RectF(optRect))
         if (st.zone == LauncherState.Zone.DOCK) {
             rects.getOrNull(st.zoneIndex.coerceIn(0, rects.size - 1))?.let { r ->

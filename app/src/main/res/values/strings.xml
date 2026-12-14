@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Twin Launcher</string>
+    <!-- Twin keyboard's name in Android's list of keyboards -->
+    <string name="keyboard_name">Twin keyboard</string>
 </resources>

@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- See which emulators are installed. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Twin keyboard (optional): it shows on the bottom screen over the app there ("Display over other apps").
+         Android asks you in Settings; only the keyboard uses it. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Needed on Android 11+ to see the list of installed apps/games. -->
     <queries>
@@ -87,6 +90,21 @@
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
             </intent-filter>
         </activity>
+
+        <!-- Twin keyboard: a keyboard you turn on in Android's keyboard list (Settings → Home & system → Keyboard).
+             Only Android itself can connect to it (BIND_INPUT_METHOD). Nothing typed is kept or sent anywhere. -->
+        <service
+            android:name=".TwinKeyboard"
+            android:exported="true"
+            android:label="@string/keyboard_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/twin_keyboard" />
+        </service>
 
         <!-- Shares one ROM at a time with the emulator you start. Not visible to other apps.
              Its own small process: Android closes every app reading a shared file when the app sharing it stops, so if

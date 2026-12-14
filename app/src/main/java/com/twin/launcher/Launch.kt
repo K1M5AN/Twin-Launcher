@@ -420,6 +420,20 @@ object Launch {
         onTop(ctx, Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    /** Twin keyboard, step 1: Android's list of keyboards, to turn it on. */
+    fun keyboardSettings(ctx: Context) {
+        onTop(ctx, Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** Twin keyboard, step 3: "Display over other apps" for Twin (so it can show over an app on the bottom screen). */
+    fun overlaySettings(ctx: Context) {
+        val own = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!onTop(ctx, own, quiet = true)) {
+            onTop(ctx, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
     /** Opens Android's "All files access" page for this app. */
     fun requestFileAccess(ctx: Context) {
         val own = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))

@@ -177,6 +177,8 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) Controls.releaseSticks()      // a stick held as something else opens never keeps pressing
+        // Back from Android's keyboard pages or its "Choose keyboard" list: Settings shows Twin keyboard's steps as they are now
+        if (hasFocus && st.optionsOpen && ::options.isInitialized) { TwinKeyboard.forgetStatus(); options.invalidate() }
     }
 
     override fun onPause() {

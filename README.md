@@ -1,6 +1,3 @@
-<img width="900" height="600" alt="Untitled-1" src="https://github.com/user-attachments/assets/06a13743-99eb-44b9-8056-cd82e67e34bc" />
-
-
 # Twin Launcher — light dual-screen game launcher for the AYN Thor
 
 A small home screen for the Thor's two screens. It plays the ROMs in the folders you add, detects your
@@ -18,6 +15,12 @@ for every tile picture that loads on the bottom screen.
 
 ## What's new
 
+- **1.2.1** – **Twin keyboard** (see [below](#twin-keyboard)): Twin's own keyboard. As your main keyboard it opens on
+  the lower half of the bottom screen when you tap a text box in any app, on either screen, so it never covers the
+  app on top. For a game with no text box (a name to type in a Windows game), the new **keyboard button in the
+  dock** (between ••• and the gear) opens it; the keys go to the game like a USB keyboard's. ABC, ?123 and PC keys
+  (F1–F12, Esc, Tab, arrows, Ctrl, Alt, Alt + Enter …), and the Thor's buttons work it. Set it up once in
+  Settings → Home & system → Keyboard (3 steps).
 - **1.2.0** – 3DS: Azahar's compressed games (**.zcci**, .zcxi, .z3dsx) and its .bcci / .bcxi files show up as
   3DS games. 3DS install files (.cia, .zcia, .bcia) are hidden: Twin can't start them – install them in Azahar
   (an update or DLC installed there works for the game you start from Twin).
@@ -251,6 +254,34 @@ there with the Thor's own screen tools.
 - Pressing Home on the top screen doesn't push your app off the bottom screen any more.
   One exception: if a game put its own second screen there (like a DS or 3DS emulator), the launcher takes the bottom
   screen back when you come home, the same as before.
+
+## Twin keyboard
+
+Twin's own keyboard, made for the Thor's two screens. It opens on the **lower half of the bottom screen**, so the app
+you type in keeps its whole screen, and it can type into an app on either screen.
+
+- **A text box in any app** (Play Store search, a browser, a chat …): tap it and Twin keyboard opens on the bottom
+  screen (Twin keyboard is your main keyboard). Enter does what the box wants (Search, Next …) and the keyboard goes.
+  With an app on each screen it's the same keyboard: the keys go to the box you tapped last.
+- **A game with no text box** (a Windows game that asks for your name and has no keyboard of its own): tap the
+  **keyboard button in the dock** (between ••• and the gear), then **tap the game once** so it has the controller,
+  and type. The keys go to the game like a USB keyboard's; the line on top shows what you typed. Tap the button again
+  (or ⌄, or SELECT) to hide it, and the controller goes back to the game.
+- **Keys**: ABC (letters, Shift once / twice = caps, Esc, Tab, space, Enter) · **?123** (numbers and signs) ·
+  **PC** (F1–F12, Ins, Del, Home, End, PgUp, PgDn, Ctrl, Alt, Shift, arrows, Alt + Tab, Alt + Enter, Alt + F4).
+  Tap **Ctrl** or **Alt**, then a key: Ctrl + C. The line on top says where the keys go, and "Sent: F5" for keys
+  you can't see.
+- **The Thor's buttons** while it shows: D-pad (or stick) moves the ring, **A** types, **B** deletes (hold to keep
+  deleting), **X** space, **Y** Shift, **L1 / R1** ABC ↔ ?123 ↔ PC, **START** Enter, **SELECT** hides. The buttons
+  that do a key's job are written on it.
+- **Set it up once**: Settings → Home & system → **Keyboard**: 1. Turn on Twin keyboard (Android's keyboard list;
+  it shows its usual warning for any keyboard) · 2. Make it your main keyboard · 3. Let it open on the bottom screen
+  ("Display over other apps"). Each step shows ✓ when done. The dock button takes you there until all 3 are done.
+- **Where it opens**: Bottom screen (default) or **With the app** (on the app's own screen, like other keyboards).
+  With the bottom screen off, a text box gets it on the app's screen.
+- English letters for now: no word suggestions, voice typing or emoji. **Nothing you type is kept**, and it goes
+  nowhere but into the app you type in.
+- To go back to your old keyboard: step 2 again (choose it), or Android's keyboard settings.
 
 ## Now playing (while a game plays)
 
@@ -542,6 +573,8 @@ Add or change emulators in `Systems.kt`. Each one is a single line.
   emulator can open the game. Remove it in **Settings → Emulators → Folder access**.
 - **See installed apps**: to know which emulators you have.
 - **Internet**: only for SteamGridDB box art, when you search or scrape.
+- **Display over other apps** (only for Twin keyboard, if you set it up): so the keyboard can show on the bottom
+  screen over an app there.
 
 ## Controls (work on both screens)
 
@@ -560,7 +593,8 @@ Add or change emulators in `Systems.kt`. Each one is a single line.
 | START | Settings (open / close) · in Settings, **Y** also goes back one page (it never closes Settings) |
 | D-pad in Settings | ▲ ▼ go row by row · ◀ ▶ go to the choices, colors, − / + or ✕ on that row · **A** flips a switch or picks a choice · coming back to a page, the ring never starts on ‹ |
 | After choosing **Move** | D-pad carries the tile, **A** drops it |
-| In the dock | ◀ ▶, L2 / R2 (or stick) choose · **A** open · **Y** options (Open on top / bottom screen, **Move**, Remove from dock, App info) · ▼ or **B** back to the games |
+| In the dock | ◀ ▶, L2 / R2 (or stick) choose · **A** open · **Y** options (Open on top / bottom screen, **Move**, Remove from dock, App info) · ▼ or **B** back to the games. The keyboard button opens Twin keyboard |
+| Twin keyboard showing | D-pad / stick move the ring · **A** type · **B** delete · **X** space · **Y** Shift · **L1 / R1** ABC ↔ ?123 ↔ PC · **START** Enter · **SELECT** hide (see [Twin keyboard](#twin-keyboard)) |
 | Dock app → **Move** | ◀ ▶ carries the app to a new spot · **A** drops it (touch: tap the spot) |
 
 Touch: tap = select, tap again = play. On the top screen, tap the **Ⓐ Launch** button itself. Hold + drag = move. Hold + let go = Options. Same in the dock.
@@ -583,7 +617,7 @@ Android's folder and picture pickers open on the top screen; the bottom screen s
 | **Emulators** | Each system you have games for. Tap one to pick from the installed emulators, or find more in the Play Store |
 | **Box art** | SteamGridDB API key · Get a free API key (opens the page) · Scrape missing pictures · Auto-scrape · which of the 4 pictures to scrape · **Pictures of games that are gone** (finds the pictures of games you deleted, moved or renamed and asks before deleting them; only when every games folder can be read) · Delete scraped pictures |
 | **Look & sound** | **Top screen** – every style as a card, two per row (Showcase / Glass card / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard / Card): a picture of its top screen with your selected game, and in the corner the bottom screen that goes with it, with your games (both drawn by the launcher itself, so they look like the real thing), its name and a short note; "✓ In use" marks yours. Move onto one with the D-pad and the top screen shows it for real (the hints say **A Use …**); **A** (or a tap) uses it, **B** goes back to the one you had · **Bottom screen** – cards too, three per row: each look as a picture of the bottom screen with your games, the top screen in use in its corner, "✓ In use" on yours; **A** (or a tap) uses it. **Match top screen** (default: each top style brings its own bottom look – Showcase and Glass card → blurred game art, Departure board → board tiles, Galaxy → planets in space, Underwater → water with a porthole on the selected game, Storybook → plates on a cream page with index-tab filters and a ribbon on the selected game, Treasure map → parchment with the games in sepia, the selected one in color with a red X, ribbon-banner filters, Paper cut-out → paper-mounted cards on a paper sky, the selected one lifted on a coral mount, Secret file → photos on a manila folder with folder-tab filters, the selected one paper-clipped in red, Metro map → colored lines running through each row of games and a yellow line down the selected game's column, Kawaii pastel → tilted stickers on pink polka dots with a heart on the selected one, Postcard → stamps inside an airmail border with a red PLAY postmark on the selected one, Card → stripes) or always one of Blurred game art / Plain / Stripes / System color / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard – the same style also sits around the Card on the top screen, and every style follows the dark / light theme and the selected game, so both screens match. **Departure board** on the bottom: black, every tile shows its whole picture with nothing drawn over it (a game without box art shows its card with the system and its full name), a yellow frame marks the selected game, the filters are words of letter cells, and the dock icons fill their square cells – no lines anywhere) · **Theme**: Style's own (default: each style as it was designed) · Light · Dark · OLED (black) – every style has all three, made to match it: Galaxy Light is a pale dawn sky, Underwater Light a bright lagoon, Storybook Dark has dark pages with cream text, Treasure map Dark is a night map in gold ink, Paper cut-out Dark a night with a moon, Kawaii Dark deep plum, the Departure board Light has white flap cells; OLED makes the backgrounds pure black (least power on the Thor's OLED screens) and keeps each style's colors for the details; Settings, the dock and the plain looks follow it too · Color · **Tile corners** in % (0 % square … 32 % usual … 100 % circle; − / + buttons, or tap for a slider; game tiles, folders and box art) · **Game grid** (Scroll / Pages / Free style (Scroll) / Free style (Pages)) · **File name on the top screen** (on / off) · **Game logo on the top screen** (on: the logo instead of the name, in the styles that show one · off: always the name) · with the Treasure map in use: **Logo on the treasure map** (Inked / Scroll) · with the Metro map in use: **Logo on the metro map** (Sign / Flat) · Sounds |
-| **Home & system** | Two screens (top screen already in use: new apps and pages open on the bottom, or replace the top one) · **While you play**: Now playing screen (on / off) · Dim after 5 s / 10 s / 30 s / 1 min · How dim (10 … 100 %) · Burn-in guard · Change the Now playing screen › (the default; see [Now playing](#now-playing-while-a-game-plays)) · **Choose which apps show** in ••• (every app with its icon: Shown ✓ / Hidden, Show all, Hide all) · Make Twin your home screen · Android settings · Twin app info & permissions |
+| **Home & system** | Two screens (top screen already in use: new apps and pages open on the bottom, or replace the top one) · **Keyboard**: Twin keyboard's 3 steps (Turn on · Make it your main keyboard · Let it open on the bottom screen, ✓ when done) · Where it opens (Bottom screen · With the app) · **While you play**: Now playing screen (on / off) · Dim after 5 s / 10 s / 30 s / 1 min · How dim (10 … 100 %) · Burn-in guard · Change the Now playing screen › (the default; see [Now playing](#now-playing-while-a-game-plays)) · **Choose which apps show** in ••• (every app with its icon: Shown ✓ / Hidden, Show all, Hide all) · Make Twin your home screen · Android settings · Twin app info & permissions |
 | **About** | Version · **Check for updates** (see [below](#check-for-updates)) · counts, credits |
 
 ## Build the APK
@@ -677,6 +711,7 @@ GitHub's "latest" skips drafts and pre-releases. Sign every APK with the same ke
 | `NowPlaying.kt` | Now playing: the bottom screen while a game plays (black, or your layout), its "Playing" button and its editor |
 | `Sgdb.kt` | SteamGridDB: search, covers, automatic scraping |
 | `Updates.kt` | Settings → About → Check for updates (asks GitHub only when you tap it) |
+| `TwinKeyboard.kt`, `KeyboardPanel.kt`, `KeyboardView.kt`, `KeyboardKeys.kt` | Twin keyboard: the Android keyboard (sends the keys), its window on the bottom screen, how it's drawn, and its keys (ABC, ?123, PC) |
 | `ArtPickerView.kt` | Art screen: search → 4 boxes → choose a picture |
 | `Art.kt` | Loads/saves the 4 pictures; uses your own images too |
 | `StylePreviews.kt` | The pictures of each style in Settings → Top screen / Bottom screen |
