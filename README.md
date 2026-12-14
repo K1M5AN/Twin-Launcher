@@ -1,3 +1,6 @@
+<img width="900" height="600" alt="Untitled-1" src="https://github.com/user-attachments/assets/06a13743-99eb-44b9-8056-cd82e67e34bc" />
+
+
 # Twin Launcher — light dual-screen game launcher for the AYN Thor
 
 A small home screen for the Thor's two screens. It plays the ROMs in the folders you add, detects your
