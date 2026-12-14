@@ -193,6 +193,8 @@ class ItemSheetView(ctx: Context) : TouchCanvasView(ctx) {
     private fun closeSub() { sub = null; scrollY = 0f; ringOn(subFrom); invalidate() }
     /** Back from the page inside (an emulator was picked). */
     fun backFromSub() { if (sub != null) closeSub() }
+    /** Another page inside instead of this one (B still comes back to where the first one was opened). */
+    fun switchSub(page: () -> SheetPage?) { if (sub == null) { openSub(page); return }; sub = page; scrollY = 0f; ringOn(null); invalidate() }
 
     private val artListener: () -> Unit = { if (isOpen) invalidate() }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); Art.listeners.add(artListener) }
@@ -535,8 +537,11 @@ object ItemSheets {
                 }
                 val sys = item.system
                 if (!g.isApp && sys != null) {
-                    rows += SheetRow("pad", "Emulator", value = st.emuFor(sys)?.name ?: "none installed", nav = true, stay = true) {
-                        Menus.sheet?.openSub { emuPage(ctx, item, sys) }
+                    // This game only (the others of its system keep theirs: change those in Settings → Emulators)
+                    val own = st.ownEmu(g, sys)
+                    rows += SheetRow("pad", "Emulator", value = own?.let { it.name + " · this game" } ?: st.emuFor(sys)?.name ?: "none installed",
+                        nav = true, stay = true) {
+                        Menus.sheet?.openSub { gameEmuPage(ctx, item, g, sys) }
                     }
                 }
                 sys?.let { s ->
@@ -635,6 +640,34 @@ object ItemSheets {
         rows += SheetRow("apps", "Other app…", value = "any installed app", nav = true) { Menus.otherApp(ctx, sys) }
         rows += SheetRow("android", "Find emulators in Play Store", nav = true) { Launch.storeSearch(ctx, "${sys.name} emulator") }
         val title = if (found.isEmpty()) "NO ${sys.short.uppercase()} EMULATOR FOUND – PICK YOURS" else "${sys.name.uppercase()} EMULATOR"
+        return SheetPage(item.title, kind, chips, art, emptyList(), listOf(SheetSection(title, rows)))
+    }
+
+    /** Inside one game's options: the emulator for this game only (✓ = in use). Its system's other games keep theirs. */
+    private fun gameEmuPage(ctx: Context, item: Item, g: Game, sys: GameSystem): SheetPage {
+        val (kind, chips, art) = head(ctx, item)
+        val own = st.ownEmu(g, sys)
+        val found = st.installedEmus(sys).let { list -> if (own != null && list.none { it.id == own.id }) listOf(own) + list else list }
+        val rows = ArrayList<SheetRow>()
+        fun back() = Menus.sheet?.let { it.post { it.backFromSub() } }
+        // Like the other games of its system
+        val same = st.emuFor(sys)?.name?.let { ": $it" } ?: ""
+        rows += SheetRow(if (own == null) "check" else "pad", "Same as other ${sys.short} games$same", value = if (own == null) "In use" else null,
+            stay = true) { st.setGameEmu(g, null); back() }
+        for (e in found) {
+            val use = own != null && e.id == own.id
+            rows += SheetRow(if (use) "check" else "pad", e.name + if (e.custom) "  (your pick)" else "", value = if (use) "In use" else null, stay = true) {
+                st.setGameEmu(g, e)
+                back()
+            }
+        }
+        rows += SheetRow("apps", "Other app…", value = "any installed app", nav = true) { Menus.otherApp(ctx, sys, g) }
+        rows += SheetRow("android", "Find emulators in Play Store", nav = true) { Launch.storeSearch(ctx, "${sys.name} emulator") }
+        // Every game of its system (what this row did before, now said so): the system's own page
+        if (found.isNotEmpty()) rows += SheetRow("folder", "Change it for all ${sys.short} games", value = st.emuFor(sys)?.name, nav = true, stay = true) {
+            Menus.sheet?.switchSub { emuPage(ctx, item, sys) }
+        }
+        val title = if (found.isEmpty()) "NO ${sys.short.uppercase()} EMULATOR FOUND – PICK YOURS" else "EMULATOR FOR THIS GAME"
         return SheetPage(item.title, kind, chips, art, emptyList(), listOf(SheetSection(title, rows)))
     }
 }

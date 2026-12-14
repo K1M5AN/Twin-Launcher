@@ -339,7 +339,7 @@ class BoardTop(view: View) : TopPainter(view) {
     private fun status(it: Item, now: Boolean, launching: Boolean): Pair<String, Int> {
         if (now) return when {
             launching -> "BOARDING" to Board.YELLOW
-            it is GameItem && !it.game.isApp && it.system?.let { s -> st.emuFor(s) } == null -> "NO EMU" to Board.RED
+            it is GameItem && !it.game.isApp && it.system?.let { s -> st.emuFor(it.game, s) } == null -> "NO EMU" to Board.RED
             else -> "PRESS A" to Board.GREEN
         }
         return when (it) {
@@ -359,7 +359,7 @@ class BoardTop(view: View) : TopPainter(view) {
     private fun gate(item: Item): Pair<String, Int> = when (item) {
         is GameItem -> when {
             item.game.isApp -> item.game.appKind.uppercase() to Board.TEXT
-            else -> item.system?.let { st.emuFor(it) }?.let { Board.clean(it.name) to Board.TEXT }
+            else -> item.system?.let { st.emuFor(item.game, it) }?.let { Board.clean(it.name) to Board.TEXT }
                 ?: ("NO EMULATOR – PRESS Y" to Board.RED)
         }
         is FolderItem -> Board.clean(item.sys.name) + " FOLDER" to Board.TEXT

@@ -516,6 +516,11 @@ object LauncherState {
             val i = line.lastIndexOf('\t')
             if (i > 0 && i < line.length - 1) names[line.substring(0, i)] = line.substring(i + 1)
         }
+        for (line in list("gameEmus")) {
+            // "path<TAB>emulator" (the same way)
+            val i = line.lastIndexOf('\t')
+            if (i > 0 && i < line.length - 1) gameEmus[line.substring(0, i)] = line.substring(i + 1)
+        }
         hiddenApps.addAll(list("hiddenApps"))
         grouped.addAll(list("groups"))
         gameApps.addAll(list("gameApps"))
@@ -1126,7 +1131,68 @@ object LauncherState {
     fun isInstalled(pkg: String) = pkg in installed
 
     fun installedEmus(sys: GameSystem): List<Emu> =
-        (sys.emus.filter { isInstalled(it.pkg) } + listOfNotNull(customEmu(sys))).distinctBy { it.id }
+        (sys.emus.filter { isInstalled(it.pkg) } + azaharForks(sys) + listOfNotNull(customEmu(sys))).distinctBy { it.id }
+
+    /**
+     * 3DS: apps made from Azahar's code (Azahar RF and other forks) keep its insides, so they open games the same way.
+     * Found by their start screen; shown with their own name. (Worked out again only when the app list changes.)
+     */
+    private fun azaharForks(sys: GameSystem): List<Emu> {
+        if (sys.id != "3ds") return emptyList()
+        val apps = allApps
+        if (apps !== forksOf) {
+            val known = sys.emus.mapTo(HashSet()) { it.pkg }
+            forks = apps.filter { it.shortcut == null && it.pkg !in known && it.cls.startsWith(AZAHAR_CODE) }
+                .distinctBy { it.pkg }
+                .map { azaharEmu(it.label, it.pkg) }
+            forksOf = apps
+        }
+        return forks.filter { isInstalled(it.pkg) }
+    }
+    private const val AZAHAR_CODE = "org.citra.citra_emu."
+    private var forksOf: List<AppEntry>? = null
+    private var forks: List<Emu> = emptyList()
+    private fun azaharEmu(name: String, pkg: String) =
+        Emu(name, pkg, AZAHAR_CODE + "activities.EmulationActivity", Intent.ACTION_VIEW, Rom.PROVIDER)
+
+    /**
+     * Games with their own emulator (Y → Emulator on that game): the game's path → the emulator's id, or for an app
+     * you picked yourself [OWN_APP] + "package|screen|name". Every other game opens with its system's emulator.
+     */
+    private val gameEmus = LinkedHashMap<String, String>()
+    private const val OWN_APP = "app:"
+
+    /** The emulator this game alone opens with (if it has one and it's still installed). */
+    fun ownEmu(g: Game, sys: GameSystem): Emu? {
+        val v = gameEmus[g.path] ?: return null
+        if (v.startsWith(OWN_APP)) {
+            val parts = v.removePrefix(OWN_APP).split('|')
+            val pkg = parts.getOrNull(0)?.takeIf { it.isNotEmpty() && isInstalled(it) } ?: return null
+            return Emu(parts.getOrNull(2)?.takeIf { it.isNotEmpty() } ?: pkg, pkg, parts.getOrNull(1) ?: "",
+                Intent.ACTION_VIEW, Rom.PROVIDER, custom = true)
+        }
+        return installedEmus(sys).firstOrNull { it.id == v }
+    }
+
+    /** The emulator a game opens with: its own, else its system's. */
+    fun emuFor(g: Game, sys: GameSystem): Emu? = ownEmu(g, sys) ?: emuFor(sys)
+
+    /** Y → Emulator on one game: only that game opens with [emu] (null: with its system's again). */
+    fun setGameEmu(g: Game, emu: Emu?) {
+        val v = emu?.let { e ->
+            if (e.custom) OWN_APP + listOf(e.pkg, e.activity, e.name).joinToString("|") { it.replace(Regex("[\t\r\n|]"), " ") }
+            else e.id
+        }
+        val changed = if (v == null) gameEmus.remove(g.path) != null else gameEmus.put(g.path, v) != v
+        if (!changed) return
+        saveList("gameEmus", gameEmus.map { (path, e) -> path + "\t" + e })
+        notifySelection()
+        notifyStyle()
+    }
+
+    /** "Other app…" on one game: that app opens only this game. */
+    fun setGameCustomEmu(g: Game, app: AppEntry) =
+        setGameEmu(g, Emu(app.label, app.pkg, app.cls, Intent.ACTION_VIEW, Rom.PROVIDER, custom = true))
 
     /** "Other app…": any installed app you picked as this system's emulator. */
     fun customEmu(sys: GameSystem): Emu? {

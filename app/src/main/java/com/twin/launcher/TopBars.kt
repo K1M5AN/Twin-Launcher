@@ -324,7 +324,7 @@ class CaptionView(ctx: Context) : View(ctx), LauncherState.Listener {
                 is GameItem -> {
                     val sys = item.system
                     if (item.game.isApp) st.appGameText(item.game)
-                    else listOfNotNull(sys?.name, sys?.let { st.emuFor(it)?.name ?: "no emulator" }).joinToString("  ·  ")
+                    else listOfNotNull(sys?.name, sys?.let { st.emuFor(item.game, it)?.name ?: "no emulator" }).joinToString("  ·  ")
                 }
                 is AppItem -> "App"
                 is FolderItem -> "Folder  ·  ${item.count} game${if (item.count == 1) "" else "s"}"

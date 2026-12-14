@@ -265,7 +265,7 @@ abstract class TopPainter(protected val view: View) {
 
     /** The emulator's name, "" if it needs none, null if one is missing. */
     protected fun emulator(item: Item): String? = when (item) {
-        is GameItem -> if (item.game.isApp) "" else item.system?.let { st.emuFor(it)?.name }
+        is GameItem -> if (item.game.isApp) "" else item.system?.let { st.emuFor(item.game, it)?.name }
         is FolderItem -> st.emuFor(item.sys)?.name ?: ""
         is AppItem -> ""
     }

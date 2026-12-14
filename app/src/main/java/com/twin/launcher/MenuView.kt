@@ -246,8 +246,8 @@ object Menus {
         host?.show(if (found.isEmpty()) "No ${sys.short} emulator found – pick yours" else "${sys.name} emulator", list)
     }
 
-    /** Every installed app; the ones that look like emulators first. */
-    fun otherApp(ctx: Context, sys: GameSystem) {
+    /** Every installed app; the ones that look like emulators first. [game]: for that game only, else for the whole system. */
+    fun otherApp(ctx: Context, sys: GameSystem, game: Game? = null) {
         val st = LauncherState
         val hints = listOf("emu", "sx2", "retroarch", "ppsspp", "dolphin", "citra", "azahar", "yuzu", "eden", "citron",
             "sudachi", "drastic", "melon", "duckstation", "flycast", "redream", "mupen", "lemuroid", "skyline", "kenji",
@@ -256,8 +256,13 @@ object Menus {
         val apps = st.allApps.filter { it.shortcut == null }.sortedWith(compareBy<AppEntry> { !looksLikeEmu(it) }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label })
         val list = ArrayList<Pair<String, () -> Unit>>()
         for (a in apps) list += a.label to {
-            st.setCustomEmu(sys, a)
-            Notes.show(ctx, "${a.label} will open your ${sys.short} games")
+            if (game != null) {
+                st.setGameCustomEmu(game, a)
+                Notes.show(ctx, "${a.label} will open ${game.title}")
+            } else {
+                st.setCustomEmu(sys, a)
+                Notes.show(ctx, "${a.label} will open your ${sys.short} games")
+            }
         }
         if (list.isEmpty()) { Notes.show(ctx, "Apps are still loading"); return }
         host?.show("Which app plays ${sys.short} games?", list)

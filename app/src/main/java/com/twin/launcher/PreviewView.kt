@@ -479,7 +479,7 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
         bold.alpha = alpha
         Ui.textLeft(c, Ui.ellipsize(chipText, bold, cw - ch * 0.8f), tx + ch * 0.4f, y, bold)
         if (item is GameItem || item is FolderItem) {
-            val emu = sys?.let { st.emuFor(it) }
+            val emu = sys?.let { s -> (item as? GameItem)?.let { st.emuFor(it.game, s) } ?: st.emuFor(s) }
             val isApp = (item as? GameItem)?.game?.isApp == true || sys?.id == Game.ANDROID
             body.textSize = h * 0.032f
             body.color = if (emu == null && !isApp) showMissing else showBody
@@ -641,7 +641,7 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
         body.alpha = alpha
         val sub = when (item) {
             is GameItem -> if (item.game.isApp) st.appGameText(item.game)
-                else listOfNotNull(sys?.name, sys?.let { st.emuFor(it)?.name ?: "No emulator – press Y → Emulator" }).joinToString("  ·  ")
+                else listOfNotNull(sys?.name, sys?.let { st.emuFor(item.game, it)?.name ?: "No emulator – press Y → Emulator" }).joinToString("  ·  ")
             is FolderItem -> "${item.sys.name}  ·  folder of ${item.count}"
             is AppItem -> if (st.showFileName) item.app.pkg else "App"
         }
@@ -969,7 +969,7 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
         body.textSize = h * 0.045f
         when (item) {
             is GameItem -> {
-                val emu = sys?.let { st.emuFor(it) }
+                val emu = sys?.let { st.emuFor(item.game, it) }
                 body.color = if (emu == null && !item.game.isApp) (if (onHero) 0xFFFF9E99.toInt() else 0xFFE5484D.toInt()) else subColor
                 body.alpha = alpha
                 Ui.textLeft(c, Ui.ellipsize(if (item.game.isApp) st.appGameText(item.game) else emu?.let { "Plays with ${it.name}" } ?: "No emulator found – press Y → Emulator", body, maxW), tx, y, body)

@@ -130,13 +130,13 @@ object Launch {
         }
         val sys = Systems.byId[g.system] ?: return false
         val emus = LauncherState.installedEmus(sys)
-        if (emus.isEmpty()) {
+        val first = firstEmu(g, sys)
+        if (first == null) {
             toast(ctx, "No ${sys.short} emulator found. Press Y → Emulator → Other app… to pick yours.")
             return false
         }
-        val first = LauncherState.emuFor(sys) ?: emus.first()
         if (askAccessFirst(ctx, first, g)) return true
-        for (e in listOf(first) + emus.filter { it !== first }) {
+        for (e in listOf(first) + emus.filter { it.id != first.id }) {
             try {
                 startEmu(ctx, e, g)
                 LauncherState.lastGamePkg = e.pkg
@@ -151,6 +151,10 @@ object Launch {
                    else "${first.name} could not open this game")
         return false
     }
+
+    /** The emulator tried first for [g]: its own (Y → Emulator on that game), else its system's. Null: none installed. */
+    internal fun firstEmu(g: Game, sys: GameSystem): Emu? =
+        LauncherState.ownEmu(g, sys) ?: LauncherState.emuFor(sys) ?: LauncherState.installedEmus(sys).firstOrNull()
 
     /**
      * Some emulators only open a game through a folder you shared with Android's folder picker

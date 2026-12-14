@@ -173,7 +173,8 @@ object Library {
     fun loadCache(ctx: Context): List<Game> = try {
         Db.init(ctx)
         importOldJson(ctx)
-        Db.loadGames().filter { Systems.byId.containsKey(it.system) }
+        // (3DS install files saved by an older version: not games any more)
+        Db.loadGames().filter { Systems.byId.containsKey(it.system) && !Systems.installOnly(it) }
     } catch (_: Throwable) {
         emptyList()
     }

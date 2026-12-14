@@ -1,6 +1,3 @@
-<img width="900" height="600" alt="Untitled-1" src="https://github.com/user-attachments/assets/f4f5e7a6-ac2b-4b02-a6cd-1dd4c5c3120d" />
-
-
 # Twin Launcher — light dual-screen game launcher for the AYN Thor
 
 A small home screen for the Thor's two screens. It plays the ROMs in the folders you add, detects your
@@ -18,6 +15,11 @@ for every tile picture that loads on the bottom screen.
 
 ## What's new
 
+- **1.2.0** – 3DS: Azahar's compressed games (**.zcci**, .zcxi, .z3dsx) and its .bcci / .bcxi files show up as
+  3DS games. 3DS install files (.cia, .zcia, .bcia) are hidden: Twin can't start them – install them in Azahar
+  (an update or DLC installed there works for the game you start from Twin).
+  Apps made from Azahar (**Azahar RF** and other forks) are found as 3DS emulators.
+  Fix: **Y → Emulator** on a game now changes the emulator for that game only, not for every game of its system.
 - **1.1.9** – Fixes. If Android stopped Twin while you played (low memory, a crash, an update of Twin), Twin could
   still come back over the app on the bottom screen: 1.1.7's fix only worked when the bottom screen came back first.
   Now Twin always remembers which screens are in use (until the Thor restarts). And web pages from Twin (About,
@@ -472,15 +474,20 @@ Images that are NSFW or meant as jokes are filtered out. The pictures are made b
 
 ## Supported systems & emulators
 
-The first installed emulator in each list is used. Change it with **Y → Emulator** on a game, or in
-**Settings → Emulators**.
+The first installed emulator in each list is used. Change it for **all games of a system** in **Settings → Emulators**
+(or **Y → Emulator** on the system's folder). **Y → Emulator** on a game changes it for **that game only** (the row
+says "· this game"); **Same as other … games** there takes it back, and **Change it for all … games** sets it for
+every game of that system.
 
 - Besides the ones in the table, Twin knows **about 600 more emulator versions** (Turnip / Play Store / nightly
   builds and forks, e.g. NetherSX2 Turnip, ARMSX2 Play Store, Eden variants, Citron, Sudachi, Lemon, Kenji-NX …).
   Their package names and launch details come from NeoStation's public emulator list (GPL-3.0); only those
   facts are used (`EmuDb.kt`, made by `tools_gen/gen_emudb.py`).
 - Still not found? **Y → Emulator → Other app…** lists every installed app (emulators first). Pick yours and Twin
-  hands it the game the standard Android way; if that app can't take a file, Twin just opens it.
+  hands it the game the standard Android way; if that app can't take a file, Twin just opens it. On a game it's for
+  that game only; in Settings → Emulators for the whole system.
+- 3DS: apps made from Azahar's code (**Azahar RF** and other forks) show up in the 3DS list by themselves, with
+  their own name.
 
 ### How games are handed to emulators
 Most emulators on Android 11+ can't read your SD card by path, so Twin hands each one the game the way NeoStation
@@ -509,7 +516,7 @@ NetherSX2, Dolphin).
 | Game Boy / Color | Pizza Boy C (Pro), RetroArch (Gambatte, mGBA), GBC.emu |
 | Game Boy Advance | Pizza Boy GBA (Pro), RetroArch (mGBA, gpSP), GBA DS, GBA.emu, SkyEmu |
 | Nintendo DS | DraStic, melonDS, RetroArch (melonDS, DeSmuME), NooDS |
-| Nintendo 3DS | Azahar, Azahar Plus, Lime3DS, Mandarine, Borked3DS, Citra |
+| Nintendo 3DS | Azahar, Azahar Plus, Azahar RF and other Azahar forks, Lime3DS, Mandarine, Borked3DS, Citra – also Azahar's compressed `.zcci` / `.zcxi` / `.z3dsx` games. Install files (`.cia`, `.zcia`, `.bcia`) are hidden: install them in Azahar, it starts them from its own list |
 | Nintendo 64 | Mupen64Plus FZ (Pro), RetroArch (Mupen64Plus-Next, ParaLLEl) |
 | GameCube / Wii | Dolphin, Dolphin MMJR / MMJR2 / Handheld, RetroArch Dolphin |
 | Switch | Eden, Citron, Sudachi, Kenji-NX |

@@ -158,10 +158,14 @@ object Systems {
 
         GameSystem("3ds", "Nintendo 3DS", "3DS", c(0xFFD32F2F),
             listOf("3ds", "n3ds", "nintendo3ds", "nintendo 3ds"),
-            x("3ds cci cia cxi 3dsx app"),
+            // (z…: Azahar's compressed files, b…: its bundled ones – the same games). Not the install files
+            // (.cia, .zcia, .bcia): see INSTALL_ONLY
+            x("3ds cci cxi 3dsx app zcci zcxi z3dsx bcci bcxi"),
             listOf(
                 view("Azahar", "org.azahar_emu.azahar", "org.citra.citra_emu.activities.EmulationActivity"),
                 view("Azahar Plus", "io.github.azaharplus.android", "org.citra.citra_emu.activities.EmulationActivity"),
+                // github.com/rfandango/azahar-rf (installs next to Azahar)
+                view("Azahar RF", "io.github.rfandango.azahar", "org.citra.citra_emu.activities.EmulationActivity"),
                 view("Azahar (Play Store)", "io.github.lime3ds.android", "org.citra.citra_emu.activities.EmulationActivity"),
                 view("Lime3DS", "io.github.lime3ds.android", ".activities.EmulationActivity"),
                 view("Mandarine", "io.github.mandarine3ds.mandarine", ".activities.EmulationActivity"),
@@ -351,6 +355,14 @@ object Systems {
     )
 
     /** File types that belong to exactly one system: .gba → GBA, .nds → DS, .sfc → SNES … */
+    /**
+     * 3DS install files (.cia, and Azahar's .zcia / .bcia): an emulator installs them (a game, an update or DLC) and
+     * starts the game from its own list – it can't start one handed to it. So Twin doesn't show them as games.
+     */
+    val INSTALL_ONLY = setOf("cia", "zcia", "bcia")
+    /** A 3DS install file (from a saved list of an older version). */
+    fun installOnly(g: Game) = g.system == "3ds" && g.ext in INSTALL_ONLY
+
     val byUniqueExt: Map<String, GameSystem> = run {
         val count = HashMap<String, MutableList<GameSystem>>()
         for (s in all) for (e in s.exts) count.getOrPut(e) { ArrayList() }.add(s)
