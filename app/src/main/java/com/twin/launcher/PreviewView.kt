@@ -59,6 +59,8 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
     private val keeper: (ArrayList<String>) -> Unit = { out -> out.addAll(frameKeys) }
     /** Memory is short and Twin is hidden: let go of the kept screen (drawn again when it shows). */
     private val dropper: () -> Unit = { frame.discardDisplayList(); frameKeys = emptyList(); frameDirty = true; invalidate() }
+    /** A game was started: if this screen isn't showing (the game covers it), it lets go too. */
+    private val dropIfHidden: () -> Boolean = { (windowVisibility == View.VISIBLE && isShown).also { on -> if (!on) dropper() } }
     private var artMissed = false
     private var artEpoch = -1
     private val glowPaint = Ui.paint()
@@ -86,6 +88,7 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
         Art.listeners.add(artListener)
         Art.keepers.add(keeper)
         Art.dropKept.add(dropper)
+        Art.dropIfHidden.add(dropIfHidden)
         if (windowVisibility == VISIBLE) shown = this
     }
 
@@ -101,6 +104,7 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
         Art.listeners.remove(artListener)
         Art.keepers.remove(keeper)
         Art.dropKept.remove(dropper)
+        Art.dropIfHidden.remove(dropIfHidden)
         removeCallbacks(prefetchRun)
         anim?.cancel()
         super.onDetachedFromWindow()

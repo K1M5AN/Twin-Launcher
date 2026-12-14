@@ -465,10 +465,25 @@ object LauncherState {
 
     // ---------------------------------------------------------------- setup
 
-    fun init(ctx: Context) {
+    /**
+     * [restored]: Android started Twin again after stopping it (low memory, a crash, an update of Twin) and gave its screen
+     * back its saved state. A game or app that was on a screen then is still there: Twin starts knowing it (see
+     * [saveScreens]), so it doesn't put its grid over your app, and new apps still open on the free screen.
+     * The top screen never gets its saved state back (Android keeps none for a home screen), so a save from this same
+     * start of the Thor counts too. After a restart of the Thor Twin starts as before.
+     */
+    fun init(ctx: Context, restored: Boolean = false) {
         if (::appCtx.isInitialized) return
         appCtx = ctx.applicationContext
         prefs = appCtx.getSharedPreferences("twin", Context.MODE_PRIVATE)
+        boot = bootCount(appCtx)
+        val sameBoot = boot >= 0 && prefs.getInt("scr.boot", -1) == boot &&
+            prefs.getLong("scr.at", Long.MAX_VALUE) <= android.os.SystemClock.elapsedRealtime()
+        if (restored || sameBoot) {
+            topBusy = prefs.getBoolean("scr.topBusy", false)
+            bottomBusy = prefs.getBoolean("scr.bottomBusy", false)
+            bottomTakenByGame = bottomBusy && prefs.getBoolean("scr.bottomByGame", false)
+        }
         Db.init(appCtx)             // favorites, play time and picture framing live in the database
         listenForHome(appCtx)
         watchShortcuts()
@@ -640,6 +655,7 @@ object LauncherState {
         if (!bottomBusy) return
         bottomBusy = false
         bottomTakenByGame = false
+        saveScreens()
         if (zone == Zone.SCREEN) zone = Zone.GRID
         main.removeCallbacks(applyBottomRun)
         main.postDelayed(applyBottomRun, 150)
@@ -655,7 +671,9 @@ object LauncherState {
         // Covered within a few seconds of starting a game → the game put something there (we take it back later).
         // Covered any other time → you put an app there on purpose (we leave it alone).
         bottomTakenByGame = now - lastTopLaunch < 10_000 && now - lastBottomOpen > 3_000
+        saveScreens()
         if (zone != Zone.GRID) zone = Zone.GRID
+        Art.screenCovered()         // (a game on the bottom screen, or its second screen there)
         // Wait a moment: quick hand-overs (our own screens swapping) shouldn't flash the layout.
         main.removeCallbacks(applyBottomRun)
         main.postDelayed(applyBottomRun, 350)
@@ -664,7 +682,7 @@ object LauncherState {
     // ---------------------------------------------------------------- top screen in use
 
     /** A game or app is on the top screen right now (our top screen is behind it). */
-    var topBusy = false; private set
+    @Volatile var topBusy = false; private set
     /** The app we last put on the top screen, so tapping that same app again just brings it back up there. */
     var lastTopPkg: String? = null
     /** The emulator (or app) the game that was just opened runs in; used to measure its real play time. */
@@ -672,13 +690,15 @@ object LauncherState {
     /** Setting: when the top screen is in use, a new app opens on the bottom screen instead of replacing it. */
     var appsUseFreeScreen = true; private set
 
-    fun onTopShown() { topBusy = false; NowPlaying.ended() }
+    fun onTopShown() { topBusy = false; saveScreens(); NowPlaying.ended() }
 
     fun onTopHidden(ctx: Context) {
         val pm = ctx.getSystemService(android.os.PowerManager::class.java)
         if (pm != null && !pm.isInteractive) return    // screen off doesn't count
         topBusy = true
+        saveScreens()
         NowPlaying.topCovered()
+        Art.screenCovered()         // a game just started: Twin's pictures go (see Art.clearForGame)
     }
 
     fun toggleFreeScreen() {
@@ -727,6 +747,7 @@ object LauncherState {
     fun reclaimBottom(a: android.app.Activity) {
         bottomBusy = false
         bottomTakenByGame = false
+        saveScreens()
         if (zone == Zone.SCREEN) zone = Zone.GRID
         notifyStyle()
         Launch.showBottom(a)
@@ -742,8 +763,27 @@ object LauncherState {
             if (pm != null && !pm.isInteractive) return@postDelayed
             bottomBusy = true
             bottomTakenByGame = false
+            saveScreens()
             notifyStyle()
         }, 1500)
+    }
+
+    /**
+     * Which screens have a game or app on them, saved as it changes: if Android stops Twin while you play, Twin starts
+     * again with it (see [init]). Read only then, and only in the same start of the Thor ([boot], and the time since it).
+     */
+    private fun saveScreens() {
+        if (!::prefs.isInitialized) return
+        prefs.edit().putBoolean("scr.topBusy", topBusy).putBoolean("scr.bottomBusy", bottomBusy)
+            .putBoolean("scr.bottomByGame", bottomTakenByGame)
+            .putInt("scr.boot", boot).putLong("scr.at", android.os.SystemClock.elapsedRealtime()).apply()
+    }
+
+    /** How many times the Thor has started (Android counts them): this start's number, or -1 if unknown. */
+    private var boot = -1
+    /** (Swapped in tests.) */
+    internal var bootCount: (Context) -> Int = { c ->
+        try { android.provider.Settings.Global.getInt(c.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1) } catch (_: Throwable) { -1 }
     }
 
     // ---------------------------------------------------------------- apps

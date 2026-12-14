@@ -27,6 +27,9 @@ object FolderIcons {
 
     fun has(id: String): Boolean = try { file(LauncherState.appContext, id).isFile } catch (_: Exception) { false }
 
+    /** Let go of the pictures in memory (a game was started); they load again when they're shown. Main thread. */
+    fun clear() { cache.clear() }
+
     /** Look without your own picture: the platform picture (default) or the first 4 game covers. */
     enum class Style { PLATFORM, COVERS }
 
@@ -117,6 +120,9 @@ object Backgrounds {
     }
 
     fun has(key: String): Boolean = try { file(LauncherState.appContext, key).isFile } catch (_: Exception) { false }
+
+    /** Let go of the pictures in memory (a game was started); they load again when they're shown. Main thread. */
+    fun clear() { cache.evictAll() }
 
     /** The picture, or null (none yet, or still loading: the screens redraw when it's ready). */
     fun get(key: String): Bitmap? {

@@ -29,7 +29,8 @@ object NpPictures {
     private val gone = HashSet<String>()
     /** Names being read now. Used on the main thread only. */
     private val pending = HashSet<String>()
-    private val pool = Executors.newSingleThreadExecutor()
+    /** (Low priority: these are read while a game is starting up.) */
+    private val pool = Executors.newSingleThreadExecutor { r -> Thread({ lowPriority(); r.run() }, "twin-np-pictures") }
     private val main = Handler(Looper.getMainLooper())
 
     private fun dir(ctx: Context) = File(ctx.filesDir, "np_pictures")
@@ -50,6 +51,17 @@ object NpPictures {
             }
         }
         return null
+    }
+
+    /**
+     * Android is short of memory (a game may need it): keep only as many as one screen shows; Twin hidden: none
+     * (read again when Now playing shows). Main thread.
+     */
+    fun trim(level: Int) {
+        when {
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> cache.evictAll()
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> cache.trimToSize(NowPlaying.MAX_PICS + 1)
+        }
     }
 
     /** The file can't be read (deleted, or the layout came from another device): the game's own background shows instead. */

@@ -383,17 +383,33 @@ object Launch {
         onTop(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    /** Play Store search (e.g. "PSP emulator"). */
-    /** A web page in the browser, on the top screen (the bottom screen stays where it is). */
+    /** A web page in the browser: on the top screen, or on the bottom one while a game or app is up top (see [onFree]). */
     fun openUrl(ctx: Context, url: String) {
-        onTop(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        onFree(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    /** Play Store search (e.g. "PSP emulator"). */
     fun storeSearch(ctx: Context, query: String) {
         val q = Uri.encode(query)
-        if (!onTop(ctx, Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=$q")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), quiet = true)) {
-            onTop(ctx, Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/search?q=$q")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (!onFree(ctx, Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=$q")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), quiet = true)) {
+            onFree(ctx, Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/search?q=$q")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+    }
+
+    /**
+     * A web page (or the store) opened from Twin: on the top screen, or on the bottom screen while a game or app is up
+     * there (like apps, see [opensOnBottom]), so the game isn't covered.
+     */
+    private fun onFree(ctx: Context, i: Intent, quiet: Boolean = false): Boolean {
+        val st = LauncherState
+        val d = if (st.appsUseFreeScreen && st.topBusy && !st.bottomBusy) secondaryDisplay(ctx) else null
+        if (d != null) {
+            st.markBottomOpen()
+            try {
+                ctx.startActivity(i, ActivityOptions.makeBasic().setLaunchDisplayId(d.displayId).toBundle()); return true
+            } catch (_: Exception) { }
+        }
+        return onTop(ctx, i, quiet)
     }
 
     fun settings(ctx: Context) {

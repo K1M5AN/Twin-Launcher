@@ -1294,7 +1294,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             (if (st.bottomStyle == LauncherState.BottomStyle.MATCH) "bottom matches" else st.bottomStyle.label.lowercase()) + " · " + st.accentName +
             " · " + st.gridStyle.short + " · sounds " + if (st.soundOn) "on" else "off"
         Group.HOME -> "Two screens, default home app, Android settings"
-        Group.ABOUT -> "Twin Launcher " + appVersion()
+        Group.ABOUT -> "Twin Launcher " + appVersion() + if (Updates.state == Updates.State.NEWER) " · ${Updates.latest} is out" else ""
     }
 
     private fun drawGroups(c: Canvas, w: Float, h: Float, u: Float, m: Float) {
@@ -1370,6 +1370,22 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         try { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
     }
     private fun appVersion(): String = version
+
+    /** About → Check for updates, as it is now (GitHub is asked only when you tap it: see [Updates]). */
+    private fun updateRow(): RowSpec {
+        val (value, desc) = when (Updates.state) {
+            Updates.State.IDLE -> "Check  ›" to "Asks GitHub only when you tap here"
+            Updates.State.CHECKING -> "Checking…" to "Asking GitHub"
+            Updates.State.NEWEST -> "Up to date" to "Newest on GitHub: ${Updates.latest} · tap to check again"
+            Updates.State.NEWER -> "${Updates.latest} is out  ›" to "Tap to open it on GitHub (download the APK there)"
+            Updates.State.NONE -> "No release yet" to "Nothing published on GitHub yet · tap to check again"
+            Updates.State.ERROR -> "Couldn't check" to "${Updates.error ?: "No connection to GitHub"} · tap to try again"
+        }
+        return RowSpec("upd", "Check for updates", value, ic = "refresh", desc = desc,
+            valueColor = if (Updates.state == Updates.State.NEWER) st.accent else null) {
+            Updates.tap(context, appVersion()) { invalidate(); OptionsView.host?.invalidate() }
+        }
+    }
 
     /** The systems your games are for (not Android apps): worked out again only when the game list changes. */
     private var systemsOf: List<Game>? = null
@@ -1910,7 +1926,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             Group.HOME -> {
                 section("TWO SCREENS")
                 row(RowSpec("freescreen", "Top screen already in use", ic = "top",
-                    desc = if (st.appsUseFreeScreen) "New apps open on the bottom" else "New apps replace the top one",
+                    desc = if (st.appsUseFreeScreen) "New apps and pages open on the bottom" else "New apps and pages replace the top one",
                     seg = listOf("Bottom", "Replace"), segAt = if (st.appsUseFreeScreen) 0 else 1,
                     onSeg = { if ((it == 0) != st.appsUseFreeScreen) st.toggleFreeScreen() }))
                 // The bottom screen while a game you started plays up there (two screens only)
@@ -1950,6 +1966,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             Group.ABOUT -> {
                 section("TWIN LAUNCHER")
                 row(RowSpec("ver", "Version", appVersion(), ic = "info"))
+                row(updateRow())
                 row(RowSpec("games", "Games found", "${st.games.size}", ic = "pad"))
                 row(RowSpec("apps", "Apps", "${st.allApps.size}", ic = "apps"))
                 section("THANK YOU")

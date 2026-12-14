@@ -88,11 +88,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Shares one ROM at a time with the emulator you start. Not visible to other apps. -->
+        <!-- Shares one ROM at a time with the emulator you start. Not visible to other apps.
+             Its own small process: Android closes every app reading a shared file when the app sharing it stops, so if
+             Twin itself is stopped (low memory) or crashes while you play, the game keeps running. -->
         <provider
             android:name=".RomProvider"
             android:authorities="com.twin.launcher.roms"
             android:exported="false"
-            android:grantUriPermissions="true" />
+            android:grantUriPermissions="true"
+            android:process=":roms" />
     </application>
 </manifest>

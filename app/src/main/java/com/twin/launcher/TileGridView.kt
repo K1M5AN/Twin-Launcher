@@ -96,6 +96,8 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         stripDirty = true
         invalidate()
     }
+    /** A game was started: if this screen isn't showing (covered by the game or Now playing), it lets go too. */
+    private val dropIfHidden: () -> Boolean = { (windowVisibility == View.VISIBLE && isShown).also { on -> if (!on) dropper() } }
     /** A picture the kept tiles were waiting for came: they're put together again (see [stripTile]). */
     private var stripArt = false
     private var stripMissed = false
@@ -282,6 +284,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         Art.listeners.add(artListener)
         Art.keepers.add(keeper)
         Art.dropKept.add(dropper)
+        Art.dropIfHidden.add(dropIfHidden)
     }
 
     override fun onDetachedFromWindow() {
@@ -289,6 +292,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         Art.listeners.remove(artListener)
         Art.keepers.remove(keeper)
         Art.dropKept.remove(dropper)
+        Art.dropIfHidden.remove(dropIfHidden)
         popAnim?.cancel()
         removeCallbacks(minuteTick)
         removeCallbacks(noteGone)

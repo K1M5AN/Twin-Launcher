@@ -135,6 +135,8 @@ object Art {
     val keepers = LinkedHashSet<(ArrayList<String>) -> Unit>()
     /** Screens that keep pictures drawn let go of them (memory is short while Twin is hidden): they draw them again. */
     val dropKept = LinkedHashSet<() -> Unit>()
+    /** The same, but only screens that aren't on screen right now (a game was started, see [clearForGame]); each says if it is. */
+    val dropIfHidden = LinkedHashSet<() -> Boolean>()
     private val kept = ArrayList<String>()
 
     /** Marks every picture a kept screen still shows as used (screen's thread, before a new one goes in). */
@@ -603,11 +605,17 @@ object Art {
         notifyChanged()
     }
 
-    /** Give the launcher's memory back: half when it's hidden, all of it when Android is short of memory. */
+    /**
+     * Give the launcher's memory back: half when it's hidden, all of it when Android is short of memory. Short of
+     * memory while Twin is on a screen (a game on the other one): half, all of it when it's critical. (Pictures on
+     * screen stay: they're still drawn from there; the others load again when they're needed.)
+     */
     fun trim(level: Int) {
         when {
             level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> { cache.evictAll(); AppIcons.trim() }
             level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> cache.trimToSize(cache.maxSize() / 2)
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> { cache.evictAll(); AppIcons.trim() }
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> cache.trimToSize(cache.maxSize() / 2)
         }
         // The screens' kept pictures still hold theirs: let go of them too (Twin is hidden; drawn again when it shows)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) dropKept.toList().forEach { it() }
@@ -619,6 +627,7 @@ object Art {
      * loading are dropped (and none load for a few seconds).
      */
     fun gameStarted() {
+        gameAt = SystemClock.uptimeMillis()
         prefetchGen++
         quietUntil = SystemClock.uptimeMillis() + 5000
         queue.values.removeAll { !it.byView }
@@ -627,6 +636,43 @@ object Art {
     }
     private var prefetchGen = 0
     private var quietUntil = 0L
+    /** When the last game was started (0: none since). */
+    private var gameAt = 0L
+    /** Covered this soon after starting a game: it's the game (an app or a picker much later isn't). */
+    private const val COVER_MS = 10_000L
+    private val clearRun = Runnable { clearForGame() }
+
+    /** One of Twin's screens got covered: if a game was just started, every picture goes a moment later. */
+    fun screenCovered() {
+        if (gameAt == 0L || SystemClock.uptimeMillis() - gameAt > COVER_MS) return
+        main.removeCallbacks(clearRun)
+        main.postDelayed(clearRun, 1000)        // once the covered screen is really hidden
+    }
+
+    /**
+     * A game is on screen: like NeoStation, Twin lets go of the pictures it keeps in memory, so the game has it.
+     * What one of Twin's screens still shows stays (your games on the bottom screen with Now playing off) and so do
+     * the game's own pictures (Now playing shows them): drawn from there, nothing blinks. The rest loads again when
+     * Twin shows it.
+     */
+    internal fun clearForGame() {
+        var anyShown = false
+        for (d in dropIfHidden.toList()) if (d()) anyShown = true     // hidden screens let go of what they drew
+        kept.clear()
+        for (k in keepers) k(kept)                       // what the screens still showing use
+        val keepArt = HashSet<String>()
+        for (key in kept) if (!key.startsWith(ICON)) keepArt.add(key)
+        kept.clear()
+        val gamePath = NowPlaying.game?.path
+        for (k in cache.snapshot().keys) if (k !in keepArt && (gamePath == null || pathOf(k) != gamePath)) cache.remove(k)
+        // Nothing of Twin's is on a screen (Now playing covers the bottom one): app icons, the folders' pictures and the
+        // top screen's backgrounds go too. (Your games still on a screen: they stay, the dock shows its icons.)
+        if (!anyShown) { AppIcons.trim(); FolderIcons.clear(); Backgrounds.clear() }
+        NpPictures.trim(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)   // only what Now playing shows
+        queue.values.removeAll { !it.byView }
+        // The memory really goes back now (Twin is idle while you play, so it might not for a long time)
+        try { Thread({ lowPriority(); Runtime.getRuntime().gc() }, "twin-gc").start() } catch (_: Throwable) { }
+    }
 
     /** The game list changed (a rescan): games that had no picture may have one now. The pictures in memory stay. */
     fun forgetMissing() { missing.clear() }

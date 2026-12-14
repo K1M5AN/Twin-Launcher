@@ -78,7 +78,7 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
         // Some emulators only accept file:// links. Android blocks those by default; allow them.
         StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder().build())
 
-        st.init(this)
+        st.init(this, restored = savedInstanceState != null)     // (Twin stopped by Android while you played: see init)
         Sounds.init()
         root = FrameLayout(this).apply { background = bg }
         setContentView(root)
@@ -195,6 +195,7 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         Art.trim(level)
+        NpPictures.trim(level)
     }
 
     override fun onStop() {

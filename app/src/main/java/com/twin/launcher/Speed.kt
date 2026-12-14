@@ -9,6 +9,14 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
+ * For a thread doing background work (downloads, making pictures): it runs at low priority, so a game or app on a
+ * screen always gets the CPU first. (Twin's own screens' pictures stay at normal priority: they're what you look at.)
+ */
+internal fun lowPriority() {
+    try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) } catch (_: Throwable) { }
+}
+
+/**
  * Something slow to draw that rarely changes (a style's background with its stars, dots, hills or
  * paper stains): drawn once into a picture kept on the graphics chip, then shown from there until
  * its [key] or size changes. Showing it again costs almost nothing.

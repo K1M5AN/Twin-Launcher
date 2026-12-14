@@ -239,16 +239,20 @@ object Sgdb {
     // ---------------------------------------------------------------- automatic scraping
 
     object Auto {
-        private val worker = Executors.newSingleThreadExecutor()
+        // Low priority: downloading and making pictures never takes the CPU from a game
+        private val worker = Executors.newSingleThreadExecutor { r -> Thread({ lowPriority(); r.run() }, "twin-sgdb-auto") }
         private val main = Handler(Looper.getMainLooper())
         @Volatile var running = false; private set
         @Volatile private var stop = false
+        /** Waiting: a game or app is on the top screen (it goes on when Twin's top screen is back). */
+        @Volatile var paused = false; private set
         var done = 0; private set
         var total = 0; private set
         var found = 0; private set
         var message = ""; private set
 
         val status: String get() = when {
+            running && paused -> "Paused while the top screen is in use – $done / $total  (tap to stop)"
             running -> "Scraping $done / $total…  (tap to stop)"
             message.isNotEmpty() -> message
             else -> ""
@@ -273,6 +277,13 @@ object Sgdb {
                 var error: String? = null
                 for (g in todo) {
                     if (stop) break
+                    // A game or app is on the top screen: no downloads or picture work while you play
+                    if (LauncherState.topBusy) {
+                        paused = true; post()
+                        while (!stop && LauncherState.topBusy) Thread.sleep(1000)
+                        paused = false; post()
+                        if (stop) break
+                    }
                     try {
                         if (scrapeOne(g, kinds)) found++ else addMissed(g.key)
                     } catch (e: ApiError) {
@@ -288,6 +299,7 @@ object Sgdb {
                 }
                 main.post {
                     running = false
+                    paused = false
                     message = error ?: if (stop) "Stopped – $found games updated" else "Done – $found games updated"
                     LauncherState.refreshUi()
                 }

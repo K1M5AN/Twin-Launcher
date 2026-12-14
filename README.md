@@ -1,6 +1,3 @@
-<img width="900" height="600" alt="Untitled-1" src="https://github.com/user-attachments/assets/d2b26cac-370c-4749-9db3-a4e5fab8f6ce" />
-
-
 # Twin Launcher — light dual-screen game launcher for the AYN Thor
 
 A small home screen for the Thor's two screens. It plays the ROMs in the folders you add, detects your
@@ -18,6 +15,21 @@ for every tile picture that loads on the bottom screen.
 
 ## What's new
 
+- **1.1.9** – Fixes. If Android stopped Twin while you played (low memory, a crash, an update of Twin), Twin could
+  still come back over the app on the bottom screen: 1.1.7's fix only worked when the bottom screen came back first.
+  Now Twin always remembers which screens are in use (until the Thor restarts). And web pages from Twin (About,
+  Check for updates …) open on the bottom screen while a game is on the top one, instead of covering the game.
+- **1.1.8** – **Check for updates** in Settings → About: Twin asks GitHub only when you tap it, never on its own.
+  If a newer version is out, a tap opens its page on GitHub to download the APK (see below).
+- **1.1.7** – Fix: a game on the top screen and an app on the bottom screen could both close at once (looked like a
+  crash). When Android stopped Twin to free memory, it also closed the emulator reading the game through Twin, and
+  Twin came back over the app. Now the game keeps running and Twin leaves the app where it is.
+- **1.1.6** – Fix: with Now playing off, starting a game no longer drops the dock's app icons while the bottom screen
+  still shows them.
+- **1.1.5** – Starting a game clears Twin's pictures from memory (like NeoStation), so the game gets that memory.
+- **1.1.4** – Smoother with games and apps: box-art scraping pauses while a game or app is on the top screen and runs
+  at low priority; Twin gives memory back when Android runs low during a game; Now playing's pictures load at low
+  priority; under Now playing, the bottom screen's look isn't painted for nothing.
 - **1.1.3** – Edit in Scroll / Pages: moving a game with the D-pad goes one cell at a time, over a Clock or other
   widget, and the widgets no longer jump around while games pass them (dragging with a finger lands exactly on the cell).
 - **1.1.2** – Twin's short messages show on Twin's own screen, never over a game or app on the other one.
@@ -201,10 +213,12 @@ the grid moves to the top screen by itself.
 - If the top screen is **already in use** (a game or another app is open there), a new **app** opens on the
   **bottom screen** instead, so it doesn't replace what's on top. Example: play a game on top, then tap YouTube in
   the dock: YouTube opens on the bottom screen and your game keeps running on top.
+- Web pages opened from Twin (Settings → About, Check for updates, the SteamGridDB key page, store search) follow
+  the same rule: while a game or app is on top, they open on the bottom screen.
 - Games always go to the top screen.
 - Tapping the same app that's already on top just brings it back up there.
 - Want the other screen? Press **Y** on the app: **Open on top screen** / **Open on bottom screen**.
-- Don't like it? **Settings → Home & system → Top screen already in use → New apps replace the top one**.
+- Don't like it? **Settings → Home & system → Top screen already in use → Replace** (new apps and pages replace the top one).
 - Twin's short messages ("Saved", "The dock is full" …) show on Twin's own screen, never over a game or app:
   on the screen you used, or on the other one if a game or app is there. If an app covers that screen while a
   message is showing, the message moves to the other screen. If Twin is on neither screen, it shows only if
@@ -420,6 +434,8 @@ older build's data, make a new key on steamgriddb.com and paste that one.
 **Automatically:** **Options → Box art**
 - **Scrape missing pictures**: fills the missing pictures for all games, with progress and a stop button.
 - **Auto-scrape new games**: runs after each scan.
+- Scraping (auto or **Scrape missing pictures**) pauses while a game or app is on the top screen and goes on when Twin's
+  top screen is back (Settings shows *Paused while the top screen is in use*). It runs at low priority, so a game gets the CPU first.
 - **Scrape square tile / box art / background / logo**: choose which of the 4 auto-scrape downloads (all on by default).
 - **Not found last time → Try again** · **Delete all scraped pictures**
 
@@ -442,9 +458,12 @@ folder any time (the copies are made again). While you rest on a game, the next 
 pictures load in the background, so the top screen shows them at once.
 
 **Pictures in memory**: up to 100 MB on the Thor (75 MB with 6 GB of RAM, 50 MB on smaller devices), so going back and
-forth shows them at once. When you start a game, 3/4 of them go back; the quarter used last stays (that game's, what
-the screens show), so Twin is there at once when you come back. Hidden on both screens: half. Android short of memory:
-all of them (they load again quickly from the small copies).
+forth shows them at once. When you start a game, 3/4 of them go back right away; a second after the game covers
+Twin's screen, **all of them go** (like NeoStation), so the game has the memory: app icons, folder pictures and
+top-screen backgrounds too. Only the game's own pictures stay (Now playing shows them). With Now playing off, what the
+bottom screen still shows stays (the games on it and the dock's icons), so nothing blinks. Back in Twin, the pictures
+load again (a moment for the first ones). Hidden on both screens: half. Android short of memory: all of them (they load
+again quickly from the small copies).
 
 Images that are NSFW or meant as jokes are filtered out. The pictures are made by the SteamGridDB community.
 
@@ -464,7 +483,11 @@ The first installed emulator in each list is used. Change it with **Y → Emulat
 Most emulators on Android 11+ can't read your SD card by path, so Twin hands each one the game the way NeoStation
 and ES-DE do:
 - **Twin's own link** (`content://com.twin.launcher.roms/…`) with read access, for ARMSX2, Dolphin, Azahar, PPSSPP,
-  Mupen64Plus, melonDS, Redream, Eden … (NeoStation does the same with its file sharer).
+  Mupen64Plus, melonDS, Redream, Eden … (NeoStation does the same with its file sharer). The sharer runs in its own
+  small process (`:roms`): Android closes every app still reading a shared file when the app that shares it stops, so
+  if Android stops Twin to free memory (or Twin crashes) while you play, the game keeps running.
+- If Android stops Twin while a game or app is on a screen, Twin comes back knowing it: it doesn't put its grid over
+  the app on the bottom screen, and new apps still open on the free screen.
 - **A shared folder's link** for emulators that only take Android's folder links (Flycast, DraStic, NetherSX2,
   ePSXe, Yaba Sanshiro, Pizza Boy …) and for .cue / .gdi games, whose other files must be found next to them.
   The first time one needs it, Twin opens Android's folder picker at your games folder: tap **Use this folder →
@@ -547,8 +570,8 @@ Android's folder and picture pickers open on the top screen; the bottom screen s
 | **Emulators** | Each system you have games for. Tap one to pick from the installed emulators, or find more in the Play Store |
 | **Box art** | SteamGridDB API key · Get a free API key (opens the page) · Scrape missing pictures · Auto-scrape · which of the 4 pictures to scrape · **Pictures of games that are gone** (finds the pictures of games you deleted, moved or renamed and asks before deleting them; only when every games folder can be read) · Delete scraped pictures |
 | **Look & sound** | **Top screen** – every style as a card, two per row (Showcase / Glass card / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard / Card): a picture of its top screen with your selected game, and in the corner the bottom screen that goes with it, with your games (both drawn by the launcher itself, so they look like the real thing), its name and a short note; "✓ In use" marks yours. Move onto one with the D-pad and the top screen shows it for real (the hints say **A Use …**); **A** (or a tap) uses it, **B** goes back to the one you had · **Bottom screen** – cards too, three per row: each look as a picture of the bottom screen with your games, the top screen in use in its corner, "✓ In use" on yours; **A** (or a tap) uses it. **Match top screen** (default: each top style brings its own bottom look – Showcase and Glass card → blurred game art, Departure board → board tiles, Galaxy → planets in space, Underwater → water with a porthole on the selected game, Storybook → plates on a cream page with index-tab filters and a ribbon on the selected game, Treasure map → parchment with the games in sepia, the selected one in color with a red X, ribbon-banner filters, Paper cut-out → paper-mounted cards on a paper sky, the selected one lifted on a coral mount, Secret file → photos on a manila folder with folder-tab filters, the selected one paper-clipped in red, Metro map → colored lines running through each row of games and a yellow line down the selected game's column, Kawaii pastel → tilted stickers on pink polka dots with a heart on the selected one, Postcard → stamps inside an airmail border with a red PLAY postmark on the selected one, Card → stripes) or always one of Blurred game art / Plain / Stripes / System color / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard – the same style also sits around the Card on the top screen, and every style follows the dark / light theme and the selected game, so both screens match. **Departure board** on the bottom: black, every tile shows its whole picture with nothing drawn over it (a game without box art shows its card with the system and its full name), a yellow frame marks the selected game, the filters are words of letter cells, and the dock icons fill their square cells – no lines anywhere) · **Theme**: Style's own (default: each style as it was designed) · Light · Dark · OLED (black) – every style has all three, made to match it: Galaxy Light is a pale dawn sky, Underwater Light a bright lagoon, Storybook Dark has dark pages with cream text, Treasure map Dark is a night map in gold ink, Paper cut-out Dark a night with a moon, Kawaii Dark deep plum, the Departure board Light has white flap cells; OLED makes the backgrounds pure black (least power on the Thor's OLED screens) and keeps each style's colors for the details; Settings, the dock and the plain looks follow it too · Color · **Tile corners** in % (0 % square … 32 % usual … 100 % circle; − / + buttons, or tap for a slider; game tiles, folders and box art) · **Game grid** (Scroll / Pages / Free style (Scroll) / Free style (Pages)) · **File name on the top screen** (on / off) · **Game logo on the top screen** (on: the logo instead of the name, in the styles that show one · off: always the name) · with the Treasure map in use: **Logo on the treasure map** (Inked / Scroll) · with the Metro map in use: **Logo on the metro map** (Sign / Flat) · Sounds |
-| **Home & system** | Two screens (top screen already in use: new apps open on the bottom, or replace the top one) · **While you play**: Now playing screen (on / off) · Dim after 5 s / 10 s / 30 s / 1 min · How dim (10 … 100 %) · Burn-in guard · Change the Now playing screen › (the default; see [Now playing](#now-playing-while-a-game-plays)) · **Choose which apps show** in ••• (every app with its icon: Shown ✓ / Hidden, Show all, Hide all) · Make Twin your home screen · Android settings · Twin app info & permissions |
-| **About** | Version, counts, credits |
+| **Home & system** | Two screens (top screen already in use: new apps and pages open on the bottom, or replace the top one) · **While you play**: Now playing screen (on / off) · Dim after 5 s / 10 s / 30 s / 1 min · How dim (10 … 100 %) · Burn-in guard · Change the Now playing screen › (the default; see [Now playing](#now-playing-while-a-game-plays)) · **Choose which apps show** in ••• (every app with its icon: Shown ✓ / Hidden, Show all, Hide all) · Make Twin your home screen · Android settings · Twin app info & permissions |
+| **About** | Version · **Check for updates** (see [below](#check-for-updates)) · counts, credits |
 
 ## Build the APK
 
@@ -603,6 +626,20 @@ compileSdk/targetSdk 36 · minSdk 30. The app itself is still Java 17 bytecode, 
    the game grid comes back down there (not AYN's "Search apps" screen). This works once Twin is your Home app (step 2).
    If AYN's screen still shows the first time after updating, restart the Thor once.
 
+## Check for updates
+**Settings → About → Check for updates.** Twin asks GitHub for its newest release **only when you tap it** – never on
+its own, never in the background. Nothing is sent but that one question (no account, nothing about you or your games).
+The row then shows:
+- **Up to date** – you have the newest version.
+- **1.2.0 is out ›** – tap it again to open that release on GitHub, download the APK there and install it over Twin.
+  Twin installs nothing itself. The About tile on the Settings page says it too, until Twin restarts.
+  While a game is on the top screen the page opens on the bottom one. Install when no game is running: Android
+  closes Twin while it updates it, and a game Twin started can close with it.
+- **No release yet** / **Couldn't check** (no internet, or GitHub busy) – tap to try again.
+
+For whoever publishes Twin: give each release a tag with its version, like `v1.1.8` (Twin reads the number in the tag).
+GitHub's "latest" skips drafts and pre-releases. Sign every APK with the same key, or Android won't install it over the old one.
+
 ## Files
 | File | What it is |
 |---|---|
@@ -626,6 +663,7 @@ compileSdk/targetSdk 36 · minSdk 30. The app itself is still Java 17 bytecode, 
 | `Logos.kt` | The game's logo in the top-screen styles that show it: fitted, with edges in its own shape (no blur) |
 | `NowPlaying.kt` | Now playing: the bottom screen while a game plays (black, or your layout), its "Playing" button and its editor |
 | `Sgdb.kt` | SteamGridDB: search, covers, automatic scraping |
+| `Updates.kt` | Settings → About → Check for updates (asks GitHub only when you tap it) |
 | `ArtPickerView.kt` | Art screen: search → 4 boxes → choose a picture |
 | `Art.kt` | Loads/saves the 4 pictures; uses your own images too |
 | `StylePreviews.kt` | The pictures of each style in Settings → Top screen / Bottom screen |

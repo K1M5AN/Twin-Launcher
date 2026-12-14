@@ -55,7 +55,7 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
         // Only one bottom screen at a time.
         live?.let { if (it !== this && !it.isFinishing) it.finish() }
         live = this
-        st.init(this)
+        st.init(this, restored = savedInstanceState != null)     // (Twin stopped by Android while you played: see init)
         Sounds.init()
 
         val dock = DockView(this)
@@ -153,8 +153,12 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
      * (nor kept in graphics memory). They come back as they were when it goes.
      */
     private fun coverCheck() {
-        val v = if (NowPlaying.showing || NowPlaying.editing) View.INVISIBLE else View.VISIBLE
+        val covered = NowPlaying.showing || NowPlaying.editing
+        val v = if (covered) View.INVISIBLE else View.VISIBLE
         if (column.visibility != v) column.visibility = v
+        // Under Now playing (it covers all of it) the look's background isn't painted every frame for nothing
+        val b = if (covered) null else bg
+        if (root.background !== b) root.background = b
     }
 
     override fun onStart() {
