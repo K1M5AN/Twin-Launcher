@@ -18,6 +18,10 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
+      # Keeps Gradle's downloads (Kotlin, the Android plugin …) in GitHub's cache between runs, so a build asks
+      # Maven Central for almost nothing. Maven Central answers "429 Too Many Requests" when GitHub's shared
+      # machines ask too often.
+      - uses: gradle/actions/setup-gradle@v6
       - name: Use your release key (only if the secrets are set)
         env:
           KEYSTORE_BASE64: ${{ secrets.TWIN_KEYSTORE_BASE64 }}
@@ -35,7 +39,12 @@ jobs:
           TWIN_KEY_PASSWORD: ${{ secrets.TWIN_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          # A "429 Too Many Requests" from Maven Central passes: up to 3 tries, a minute apart
+          for i in 1 2 3; do
+            ./gradlew --no-daemon assembleRelease && exit 0
+            if [ "$i" -lt 3 ]; then echo "Build failed (try $i of 3), trying again in 60 s"; sleep 60; fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: TwinLauncher-apk
