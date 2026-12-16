@@ -644,7 +644,9 @@ class BackdropDrawable : Drawable() {
             LauncherState.BottomStyle.BOARD, LauncherState.BottomStyle.MATCH -> canvas.drawColor(Board.BG)
             LauncherState.BottomStyle.GALAXY, LauncherState.BottomStyle.SEA, LauncherState.BottomStyle.BOOK,
             LauncherState.BottomStyle.MAP, LauncherState.BottomStyle.PAPER, LauncherState.BottomStyle.SECRET,
-            LauncherState.BottomStyle.METRO, LauncherState.BottomStyle.KAWAII, LauncherState.BottomStyle.POSTCARD ->
+            LauncherState.BottomStyle.METRO, LauncherState.BottomStyle.KAWAII, LauncherState.BottomStyle.POSTCARD,
+            LauncherState.BottomStyle.TERMINAL, LauncherState.BottomStyle.VHS,
+            LauncherState.BottomStyle.TERMINAL_WINDOWS, LauncherState.BottomStyle.VHS_BOXES ->
                 canvas.drawColor(Palette.bg())   // (drawn by the skin above)
             LauncherState.BottomStyle.STRIPES -> { stripes.bounds = bounds; stripes.draw(canvas) }
             LauncherState.BottomStyle.PLAIN -> canvas.drawColor(Palette.bg())

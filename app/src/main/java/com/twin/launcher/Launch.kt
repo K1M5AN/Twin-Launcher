@@ -425,7 +425,7 @@ object Launch {
         onTop(ctx, Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    /** Twin keyboard, step 3: "Display over other apps" for Twin (so it can show over an app on the bottom screen). */
+    /** Twin keyboard, step 2: "Display over other apps" for Twin (so it can show over an app on the bottom screen). */
     fun overlaySettings(ctx: Context) {
         val own = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

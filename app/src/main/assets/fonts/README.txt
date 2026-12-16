@@ -1,4 +1,4 @@
-Fonts for the Clock widget (Twin Launcher).
+Fonts for the Clock widget and the top / bottom screen styles (Twin Launcher).
 
 Each font keeps its own licence: licenses/<file>.txt next to it (SIL Open Font License 1.1, or Apache License 2.0).
 Fonts marked "whole" are the original font files, unchanged. The others were trimmed to the Latin letters (and
@@ -28,3 +28,6 @@ wetpaint.ttf  Rubik Wet Paint  (SIL Open Font License 1.1; trimmed)  source: git
 western.ttf  Rye  (SIL Open Font License 1.1; whole)  source: github.com/google/fonts/ofl/rye
 stencil.ttf  Black Ops One  (SIL Open Font License 1.1; trimmed)  source: github.com/google/fonts/ofl/blackopsone
 retro.ttf  Shrikhand  (SIL Open Font License 1.1; trimmed)  source: github.com/google/fonts/ofl/shrikhand
+terminal.ttf  VT323  (SIL Open Font License 1.1; whole)  source: github.com/google/fonts/ofl/vt323
+  (the Terminal style's letters, on both screens and its Clock look; not in the Clock's font list)
+  The Video store style uses tall.ttf (Bebas Neue).

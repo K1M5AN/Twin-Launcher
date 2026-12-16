@@ -259,6 +259,8 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
             LauncherState.TopStyle.METRO -> MetroTop(this)
             LauncherState.TopStyle.KAWAII -> KawaiiTop(this)
             LauncherState.TopStyle.POSTCARD -> PostcardTop(this)
+            LauncherState.TopStyle.TERMINAL -> TerminalTop(this)
+            LauncherState.TopStyle.VHS -> VhsTop(this)
             else -> BoardTop(this)
         }
         p.parts = parts

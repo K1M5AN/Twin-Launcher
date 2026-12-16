@@ -32,6 +32,17 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     private val st = LauncherState
     private var rows = 2
     private var tile = 0f
+    /**
+     * One game's place in Scroll / Pages: [cw] wide, [ch] tall. Tiles: both [tile]. The Terminal's list: wide rows; the
+     * Video store: tall, narrow tapes ([lay], drawn by [look]). Free style always uses [tile].
+     */
+    private var cw = 0f
+    private var ch = 0f
+    private var lay = GridLay.TILES
+    private var look: CellLook? = null
+    private val headR = RectF()
+    private val baseR = RectF()
+    private val footR = RectF()
     private var gap = 0f
     private var padX = 0f
     private var laidSize: LauncherState.GridSize? = null
@@ -336,8 +347,6 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         padY = 0f
         rows = if (dense) (if (apps) 4 else size.rows) else (if (apps) 3 else 2)
         laidSize = size
-        // Both screens can have a grid; the D-pad follows the one you can see.
-        if (windowVisibility == View.VISIBLE) st.gridRows = rows
         gap = height * if (rows >= 3) 0.055f else 0.075f
         tile = (height - gap * (rows + 1)) / rows
         padX = gap * 2f
@@ -358,11 +367,24 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             if (cpp < 4) { tile = (width - padX * 2 - gap * 3) / 4; cpp = 4 }
         }
         pageMargin = (width - (cpp * tile + (cpp - 1) * gap)) / 2f
+        cw = tile
+        ch = tile
+        // The Terminal's list / the Video store's tapes (Free style keeps the tiles' layout above, whatever the look)
+        val tileRows = rows
+        val tileCpp = cpp
+        lay = layNow()
+        look = Skins.cellLook(lay)
+        if (lay != GridLay.TILES) layCells(size)
+        // Both screens can have a grid; the D-pad follows the one you can see.
+        if (windowVisibility == View.VISIBLE) {
+            st.gridRows = rows
+            st.gridList = lay == GridLay.LIST
+        }
         // Free style: this grid's layout (top / bottom screen, rows, columns per page)
         free = freeNow()
         fl = if (free) freeLayout() else null
         if (windowVisibility == View.VISIBLE) {
-            FreeGrid.setGeo(FreeGrid.Geo(!dense, rows, cpp))
+            FreeGrid.setGeo(FreeGrid.Geo(!dense, tileRows, tileCpp))
             if (free) {
                 FreeGrid.showPage = pageHook
                 FreeGrid.slide = slideHook
@@ -372,21 +394,74 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         ensureVisible(animate = false)
     }
 
+    /** Tiles, the Terminal's list or the Video store's tapes: only on the bottom screen, and never in Free style. */
+    private fun layNow(): GridLay = if (dense && !freeNow()) Skins.lay() else GridLay.TILES
+
+    private companion object {
+        // Where things are, as parts of the grid's height. The list: room on top, the column names, the line at the bottom.
+        const val LIST_TOP = 0.012f
+        const val LIST_HEAD = 0.068f
+        const val LIST_FOOT = 0.075f
+        // The tapes: their top (room above to pull one up), their bottom (the shelf's top), the shelf, the line at the bottom
+        const val SHELF_TOP = 0.092f
+        const val SHELF_AT = 0.809f
+        const val SHELF_PLANK = 0.0526f
+        const val SHELF_FOOT_TOP = 0.885f
+        const val SHELF_FOOT_BOTTOM = 0.96f
+    }
+
+    /** The list's rows / the tapes on a page, for each grid size (Big, Normal, Compact, Many). */
+    private fun cellsFor(size: LauncherState.GridSize) = when (size) {
+        LauncherState.GridSize.BIG -> 7
+        LauncherState.GridSize.NORMAL -> 10
+        LauncherState.GridSize.COMPACT -> 12
+        LauncherState.GridSize.MANY -> 14
+    }
+
+    /**
+     * Terminal: one list of files a page (always in pages: a page is one column of rows), the column names above it,
+     * a line at the bottom. Video store: the tapes side by side in one row, standing on a shelf, room above them to
+     * pull one up, a line at the bottom.
+     */
+    private fun layCells(size: LauncherState.GridSize) {
+        val n = cellsFor(size)
+        if (lay == GridLay.LIST) {
+            rows = n
+            paged = true
+            cpp = 1
+            gap = max(2f, height * 0.0025f)
+            padX = width * 0.024f
+            padY = height * (LIST_TOP + LIST_HEAD)
+            cw = width - padX * 2
+            ch = max(1f, (height * (1f - LIST_FOOT) - padY - gap * (rows + 1)) / rows)
+        } else {
+            rows = 1
+            cpp = n
+            gap = width * 0.0113f
+            padX = width * 0.046f
+            padY = height * SHELF_TOP - gap
+            cw = max(1f, (width - padX * 2 - gap * (n - 1)) / n)
+            ch = max(1f, height * (SHELF_AT - SHELF_TOP))
+        }
+        tile = min(cw, ch)
+        pageMargin = (width - (cpp * cw + (cpp - 1) * gap)) / 2f
+    }
+
     /** Drawn from cells: Free style, or Scroll / Pages of a list with widgets. */
     private fun freeNow(): Boolean = FreeGrid.on && FreeGrid.editableTab(st.tab) || FreeGrid.hasFlow(st.tab, !dense)
     private fun freeLayout(): FreeLayout? = st.tab?.let { FreeGrid.layoutFor(it, !dense, rows, cpp) }
 
     private val columns get() = (st.visible.size + rows - 1) / rows
     private fun colX(col: Int) =
-        if (paged) pageOfCol(col) * width + pageMargin + (col % cpp) * (tile + gap)
-        else padX + col * (tile + gap)
-    private fun rowY(row: Int) = padY + gap + row * (tile + gap)
+        if (paged) pageOfCol(col) * width + pageMargin + (col % cpp) * (cw + gap)
+        else padX + col * (cw + gap)
+    private fun rowY(row: Int) = padY + gap + row * (ch + gap)
     private fun contentWidth(): Float {
         if (paged) return pages * width.toFloat()
         // Free style Scroll: always two empty columns at the end, to drop tiles there (with widgets: one while you drag)
         val f = fl
         val n = if (!free) columns else (f?.usedCols ?: 0) + if (f?.flow == true) (if (FreeGrid.fcarry != null) 1 else 0) else 2
-        return padX * 2 + n * tile + max(0, n - 1) * gap
+        return padX * 2 + n * (if (free) tile else cw) + max(0, n - 1) * gap
     }
     private fun maxScroll() = max(0f, contentWidth() - width)
     private fun clamp(v: Float) = v.coerceIn(0f, maxScroll())
@@ -394,9 +469,9 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     /** Column under an x position on screen (can be a fraction; -1 = in a page's side margin). */
     private fun colAt(x: Float): Float {
         val ax = x + scroll
-        if (!paged) return (ax - padX) / (tile + gap)
+        if (!paged) return (ax - padX) / (cw + gap)
         val page = Math.floor((ax / width).toDouble()).toInt().coerceAtLeast(0)
-        val local = (ax - page * width - pageMargin) / (tile + gap)
+        val local = (ax - page * width - pageMargin) / (cw + gap)
         if (local < 0f || local >= cpp) return -1f
         return page * cpp + local
     }
@@ -451,10 +526,10 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             return
         }
         val x = colX(st.selected / rows)
-        val margin = tile * 0.6f
+        val margin = min(cw, ch) * 0.6f
         var t = scrollTarget
         if (x - margin < t) t = x - margin
-        if (x + tile + margin > t + width) t = x + tile + margin - width
+        if (x + cw + margin > t + width) t = x + cw + margin - width
         scrollTarget = clamp(t)
         if (!animate) scroll = scrollTarget
         nextFrame()
@@ -464,10 +539,10 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         val fc = colAt(x)
         if (fc < 0f || y - padY - gap < 0) return -1
         val col = fc.toInt()
-        val row = ((y - padY - gap) / (tile + gap)).toInt()
+        val row = ((y - padY - gap) / (ch + gap)).toInt()
         if (row >= rows) return -1
-        val inX = (fc - col) * (tile + gap) <= tile
-        val inY = (y - padY - gap) - row * (tile + gap) <= tile
+        val inX = (fc - col) * (cw + gap) <= cw
+        val inY = (y - padY - gap) - row * (ch + gap) <= ch
         val i = col * rows + row
         return if (inX && inY && i < st.visible.size) i else -1
     }
@@ -503,8 +578,9 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     override fun onZoneChanged() = quietInvalidate()
 
     override fun onStyleChanged() {
-        // Settings: Pages ↔ Scroll ↔ Free style, grid size
-        if (paged != st.pagedGrid || laidSize != st.gridSize || free != freeNow()) layoutGrid()
+        // Settings: Pages ↔ Scroll ↔ Free style, grid size, the bottom look (tiles, the Terminal's list, the Video store's tapes)
+        val l = layNow()
+        if (paged != (st.pagedGrid || l == GridLay.LIST) || laidSize != st.gridSize || free != freeNow() || lay != l) layoutGrid()
         else if (free) fl = freeLayout()
         invalidate()
     }
@@ -552,10 +628,10 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         val fc = if (paged) {
             val ax = x + scroll
             val page = Math.floor((ax / width).toDouble()).toInt().coerceAtLeast(0)
-            page * cpp + ((ax - page * width - pageMargin + gap / 2) / (tile + gap)).coerceIn(0f, cpp - 1f)
-        } else (x + scroll - padX + gap / 2) / (tile + gap)
+            page * cpp + ((ax - page * width - pageMargin + gap / 2) / (cw + gap)).coerceIn(0f, cpp - 1f)
+        } else (x + scroll - padX + gap / 2) / (cw + gap)
         val col = fc.toInt().coerceIn(0, max(0, columns - 1))
-        val row = ((y - padY - gap / 2) / (tile + gap)).toInt().coerceIn(0, rows - 1)
+        val row = ((y - padY - gap / 2) / (ch + gap)).toInt().coerceIn(0, rows - 1)
         return (col * rows + row).coerceIn(0, n - 1)
     }
 
@@ -581,7 +657,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             }
             return
         }
-        val speed = tile * 0.08f
+        val speed = (if (look == null) tile else width * 0.15f) * 0.08f
         val before = scroll
         if (dragX < edge) scroll = clamp(scroll - speed)
         else if (dragX > width - edge) scroll = clamp(scroll + speed)
@@ -623,7 +699,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             scroll = scrollTarget
         }
 
-        if (free != freeNow()) layoutGrid()          // a list got its first widget / lost its last one
+        if (free != freeNow() || lay != layNow()) layoutGrid()     // a list got its first widget / lost its last one
         if (free) { drawFree(c); return }
 
         val list = st.visible
@@ -635,7 +711,8 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         edgeScroll()
         st.gridSelSlot = st.selected
         val mixed = st.tab?.mixed == true
-        val step = tile + gap
+        look?.let { drawUnder(c, it) }
+        val step = cw + gap
         val firstCol: Int
         val lastCol: Int
         if (paged) {
@@ -670,18 +747,43 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             }
         }
         if (dragging) {
-            // The lifted tile follows the finger, a bit bigger.
-            list.getOrNull(dragIndex)?.let { drawTile(c, it, dragX - tile / 2, dragY - tile / 2, 1.12f, true, mixed, lifted = true) }
+            // The lifted tile follows the finger, a bit bigger (a row / a tape: as it is, it shows it's lifted itself).
+            list.getOrNull(dragIndex)?.let { drawTile(c, it, dragX - cw / 2, dragY - ch / 2, if (look == null) 1.12f else 1f, true, mixed, lifted = true) }
         } else if (sel in list.indices) {
             // Selected tile last, so its ring sits above its neighbours.
-            val lift = st.moving
+            val moving = st.moving
+            val lift = moving && look == null
             overGrid(c) {
                 drawTile(c, list[sel], colX(sel / rows) - scroll, rowY(sel % rows) - if (lift) tile * 0.06f else 0f,
-                    if (lift) 1.1f else 1f + 0.07f * pop, true, mixed, lifted = lift, index = sel)
+                    if (lift) 1.1f else 1f + 0.07f * pop * popK(), true, mixed, lifted = moving, index = sel)
             }
         }
         directMissed = Art.missed
-        if (paged) drawPageDots(c) else drawScrollBar(c)
+        val lk = look
+        if (lk != null) drawFooter(c, lk, list)
+        else if (paged) drawPageDots(c) else drawScrollBar(c)
+    }
+
+    /** What stays in place under the rows / tapes: the column names above the list, the shelf under the tapes. */
+    private fun drawUnder(c: Canvas, lk: CellLook) {
+        headR.setEmpty()
+        baseR.setEmpty()
+        if (lay == GridLay.LIST) headR.set(pageMargin, height * LIST_TOP, width - pageMargin, padY)
+        else {
+            val top = rowY(0) + ch
+            baseR.set(0f, top, width.toFloat(), top + height * SHELF_PLANK)
+        }
+        lk.under(c, headR, baseR)
+    }
+
+    /** The line at the bottom of the list / under the shelf (the selected one, the page). */
+    private fun drawFooter(c: Canvas, lk: CellLook, list: List<Item>) {
+        if (lay == GridLay.LIST) footR.set(pageMargin, height * (1f - LIST_FOOT), width - pageMargin, height.toFloat())
+        else footR.set(padX, height * SHELF_FOOT_TOP, width - padX, height * SHELF_FOOT_BOTTOM)
+        val screens = if (paged) pages else Math.ceil((contentWidth() / width).toDouble()).toInt().coerceAtLeast(1)
+        val page = (Math.round(scroll / width) + 1).coerceIn(1, screens)
+        val sel = st.selected
+        lk.footer(c, footR, list.getOrNull(sel), sel, list.size, page, screens)
     }
 
     /**
@@ -697,13 +799,14 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             stripSel = sel
             stripZone = zone
             // Up to about twice the screen's width in all (a picture that size is quick to keep)
-            val step = tile + gap
-            val shown = colX(lastCol) + tile - colX(firstCol)
+            val step = cw + gap
+            val shown = colX(lastCol) + cw - colX(firstCol)
             val more = ((width * 2.2f - shown) / step / 2f).toInt().coerceIn(0, 6)
             stripFrom = max(0, firstCol - more)
             stripTo = min(columns - 1, lastCol + more)
-            val left = Math.floor((colX(stripFrom) - tile * 0.5f).toDouble()).toFloat()   // room for lines / shadows
-            val right = Math.ceil((colX(stripTo) + tile * 1.5f).toDouble()).toFloat()
+            val m = min(cw, ch) * 0.5f
+            val left = Math.floor((colX(stripFrom) - m).toDouble()).toFloat()   // room for lines / shadows
+            val right = Math.ceil((colX(stripTo) + cw + m).toDouble()).toFloat()
             strip.setPosition(left.toInt(), 0, right.toInt(), height)
             var missed = false
             val rc = strip.beginRecording()
@@ -744,10 +847,11 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         // Besides its item, a tile shows whether it's in the selected one's column (Metro's line; worked out as it does)
         val gr = max(1, st.gridRows)
         val selCol = slot / gr == st.gridSelSlot / gr
-        val l = Math.floor((x - tile * 0.5f).toDouble()).toInt()        // room for rings, shadows and lines around it
-        val t = Math.floor((y - tile * 0.5f).toDouble()).toInt()
-        val r = Math.ceil((x + tile * 1.5f).toDouble()).toInt()
-        val b = Math.ceil((y + tile * 1.5f).toDouble()).toInt()
+        val m = min(cw, ch) * 0.5f
+        val l = Math.floor((x - m).toDouble()).toInt()        // room for rings, shadows and lines around it
+        val t = Math.floor((y - m).toDouble()).toInt()
+        val r = Math.ceil((x + cw + m).toDouble()).toInt()
+        val b = Math.ceil((y + ch + m).toDouble()).toInt()
         var n = tileNodes[slot]
         if (n == null || n.missed || n.key != item.key || n.selCol != selCol || n.gridRows != st.gridRows ||
             n.left != l || n.top != t || n.right != r || n.bottom != b || !n.node.hasDisplayList()) {
@@ -837,8 +941,11 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         }
     }
 
-    /** Unlit page dot / scroll track: dark on light backgrounds, a soft white on dark skins (space, water). */
-    private fun dotOff(): Int = Skins.bottom()?.let { if (it.light) 0x33000000 else 0x40FFFFFF }
+    /** How much the selected tile grows: 1, or 0 for a skin that shows the selection its own way (a tape pulled out). */
+    private fun popK(): Float = if (look != null || Skins.bottom()?.pops == false) 0f else 1f
+
+    /** Unlit page dot / scroll track: dark on light backgrounds, a soft white on dark skins (space, water); the skin's own solid one if it has one. */
+    private fun dotOff(): Int = Skins.bottom()?.let { it.line ?: if (it.light) 0x33000000 else 0x40FFFFFF }
         ?: if (st.boardLook) Board.EDGE else if (st.darkUi) 0x40FFFFFF else Palette.shadow()
 
     private fun blend(a: Int, b: Int, t: Float): Int {
@@ -864,10 +971,11 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     }
 
     private fun drawDropHole(c: Canvas, x: Float, y: Float) {
-        ringPaint.color = (Skins.hi() and 0x00FFFFFF) or (0x99 shl 24)
-        ringPaint.strokeWidth = tile * 0.025f
-        rect.set(x + tile * 0.04f, y + tile * 0.04f, x + tile * 0.96f, y + tile * 0.96f)
-        val hr = rect.width() * st.cornerFrac
+        val s = min(cw, ch)
+        ringPaint.color = if (look != null) Skins.hi() else (Skins.hi() and 0x00FFFFFF) or (0x99 shl 24)
+        ringPaint.strokeWidth = s * 0.025f
+        rect.set(x + s * 0.04f, y + s * 0.04f, x + cw - s * 0.04f, y + ch - s * 0.04f)
+        val hr = if (look != null) 0f else rect.width() * st.cornerFrac
         c.drawRoundRect(rect, hr, hr, ringPaint)
     }
 
@@ -911,10 +1019,11 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     }
 
     private fun drawTile(c: Canvas, item: Item, x: Float, y: Float, scale: Float, sel: Boolean, mixed: Boolean, lifted: Boolean = false, index: Int = -1) {
-        val cx = x + tile / 2f
-        val cy = y + tile / 2f
-        val half = tile * scale / 2f
-        tileRect.set(cx - half, cy - half, cx + half, cy + half)
+        val cx = x + cw / 2f
+        val cy = y + ch / 2f
+        val hw = cw * scale / 2f
+        val hh = ch * scale / 2f
+        tileRect.set(cx - hw, cy - hh, cx + hw, cy + hh)
         drawItem(c, item, tileRect, sel, mixed, lifted, index, tile * scale)
     }
 
@@ -923,6 +1032,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
      * [unit] = one grid cell's size, for corners, shadows and rings (so a big tile isn't rounder than the others).
      */
     private fun drawItem(c: Canvas, item: Item, b: RectF, sel: Boolean, mixed: Boolean, lifted: Boolean, index: Int, unit: Float) {
+        look?.let { it.cell(c, item, RectF(b), sel, st.zone == LauncherState.Zone.GRID, mixed, lifted); return }
         if (st.boardLook) { drawBoardTile(c, item, b, sel, mixed, unit); return }
         Skins.bottom()?.let { skin ->
             skin.tile(c, item, RectF(b), sel, st.zone == LauncherState.Zone.GRID, mixed, index)
@@ -1466,7 +1576,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             rectOf(selCell, cellR)
             cellR.offset(-scroll, 0f)
             val plain = RectF(cellR)
-            scaleAround(cellR, if (lift) 1.08f else 1f + 0.07f * pop)
+            scaleAround(cellR, if (lift) 1.08f else 1f + 0.07f * pop * popK())
             overGrid(c) { drawCell(c, l, selCell, cellR, sel = true, mixed = mixed, lifted = lift) }
             if (editing) drawHandles(c, selCell, plain)
         }

@@ -267,6 +267,8 @@ object LauncherState {
         private set(v) { field = v; if (!v) saveMovedOrder() }      // put down: the new order is saved
     /** Rows of the visible grid, so the D-pad moves correctly from either screen. */
     var gridRows = 3
+    /** The visible grid is one long list (the Terminal's files): up / down go on to the next page and back. */
+    var gridList = false
     /** Grid slot (column × rows + row) of the selected tile in the grid being drawn: the Metro map's yellow line. */
     var gridSelSlot = 0
     private var appsLoading = false
@@ -299,6 +301,8 @@ object LauncherState {
      *  METRO    – a subway map: the game is the interchange, the games around it are the stations
      *  KAWAII   – pink polka dots, the picture as a sticker, pastel pills, "Let's play ♡"
      *  POSTCARD – an airmail postcard: "Greetings from …", a stamp, a postmark and a note
+     *  TERMINAL – green letters on a black screen: C:\PS2> RUN STARFALL.ISO, the picture in green, PRESS A TO RUN_
+     *  VHS      – a video store: the game's tape box, its picture on an old TV, a VCR with ▶ PLAY
      *  CARD     – everything inside one card (light or dark)
      */
     enum class TopStyle(val label: String, val short: String, val desc: String, val swatch: Int) {
@@ -314,6 +318,8 @@ object LauncherState {
         METRO("Metro map (train lines)", "Metro map", "Your game is the big station", 0xFFE2283C.toInt()),
         KAWAII("Kawaii pastel (stickers)", "Kawaii pastel", "Pink, stickers, hearts and stars", 0xFFFFB4C8.toInt()),
         POSTCARD("Postcard (airmail)", "Postcard", "Greetings from your game", 0xFF1E46A0.toInt()),
+        TERMINAL("Terminal (green screen)", "Terminal", "Green letters on black, like an old PC", 0xFF39FF6A.toInt()),
+        VHS("Video store (VHS tapes)", "Video store", "Your game on tape, played on an old TV", 0xFFFF8C1A.toInt()),
         CARD("Card", "Card", "Everything in one card, light or dark", 0xFFB0B8C4.toInt()),
     }
     var topStyle = TopStyle.SHOWCASE; private set
@@ -373,6 +379,17 @@ object LauncherState {
         METRO("Metro map", "Lines through each row"),
         KAWAII("Kawaii pastel", "Stickers on polka dots"),
         POSTCARD("Postcard", "Stamps, airmail border"),
+        TERMINAL("Terminal", "Your games as a list of files"),
+        TERMINAL_WINDOWS("Terminal windows", "Green windows on black"),
+        VHS("Video store", "Tapes side by side on a shelf"),
+        VHS_BOXES("Video store boxes", "Tape boxes on wooden shelves"),
+        ;
+        /** The style this look is a version of (Terminal windows → Terminal, Video store boxes → Video store), or itself. */
+        val family: BottomStyle get() = when (this) {
+            TERMINAL_WINDOWS -> TERMINAL
+            VHS_BOXES -> VHS
+            else -> this
+        }
     }
     /** What you picked in Settings (MATCH = follow the top screen's style). */
     var bottomStyle = BottomStyle.MATCH; private set
@@ -389,6 +406,8 @@ object LauncherState {
         TopStyle.METRO -> BottomStyle.METRO
         TopStyle.KAWAII -> BottomStyle.KAWAII
         TopStyle.POSTCARD -> BottomStyle.POSTCARD
+        TopStyle.TERMINAL -> BottomStyle.TERMINAL
+        TopStyle.VHS -> BottomStyle.VHS
         TopStyle.CARD -> BottomStyle.STRIPES
         TopStyle.SHOWCASE, TopStyle.GLASS -> BottomStyle.ART
     }
@@ -1396,8 +1415,9 @@ object LauncherState {
         val cols = (n + rows - 1) / rows
         var i = selected
         if (dy != 0) {
+            // (a list of files: down from the last line goes on to the next page, up from the first one back)
             val nr = i % rows + dy
-            if (nr !in 0 until rows || i + dy !in 0 until n) return false
+            if ((!gridList && nr !in 0 until rows) || i + dy !in 0 until n) return false
             i += dy
         }
         if (dx != 0) {
@@ -1552,7 +1572,7 @@ object LauncherState {
         val rows = gridRows.coerceAtLeast(1)
         val from = selected
         var to = from + dy + dx * rows
-        if (dy != 0 && (from % rows + dy) !in 0 until rows) return false
+        if (dy != 0 && !gridList && (from % rows + dy) !in 0 until rows) return false
         to = to.coerceIn(0, n - 1)
         if (to == from) return false
         moveItem(from, to, save = false)

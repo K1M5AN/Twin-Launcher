@@ -89,7 +89,8 @@ object Framing {
 
     /** The top screen styles that show the background picture in a frame (where the box art can go instead). */
     private val FRAMED = setOf(LauncherState.TopStyle.BOARD, LauncherState.TopStyle.MAP, LauncherState.TopStyle.PAPER,
-        LauncherState.TopStyle.SECRET, LauncherState.TopStyle.METRO, LauncherState.TopStyle.KAWAII, LauncherState.TopStyle.POSTCARD)
+        LauncherState.TopStyle.SECRET, LauncherState.TopStyle.METRO, LauncherState.TopStyle.KAWAII, LauncherState.TopStyle.POSTCARD,
+        LauncherState.TopStyle.TERMINAL, LauncherState.TopStyle.VHS)
 
     /**
      * Choosing background or box art changes something: the top style in use frames the picture, and the

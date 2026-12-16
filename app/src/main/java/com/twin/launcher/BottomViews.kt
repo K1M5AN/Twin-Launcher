@@ -304,6 +304,10 @@ class BottomBarView(ctx: Context) : TouchCanvasView(ctx) {
     override fun onSelectionChanged() { sync(); invalidate() }
     override fun onStyleChanged() { sync(); invalidate() }
 
+    /** The usual letters (a skin can bring its own: Terminal, Video store). */
+    private val textFace = text.typeface
+    private val smallFace = small.typeface
+
     override fun onDraw(c: Canvas) {
         btns.clear()
         val w = width.toFloat()
@@ -313,6 +317,9 @@ class BottomBarView(ctx: Context) : TouchCanvasView(ctx) {
         val top = (h - bh) / 2
         val gap = h * 0.14f
         val size = bh * 0.38f
+        val face = Skins.bottom()?.face
+        text.typeface = face ?: textFace
+        small.typeface = face ?: smallFace
         text.textSize = size
 
         val padCarry = FreeGrid.fcarry?.mode == FreeGrid.PAD
@@ -465,7 +472,9 @@ class BottomBarView(ctx: Context) : TouchCanvasView(ctx) {
                 ring.strokeWidth = bh * 0.08f
                 val o = bh * 0.1f
                 val r = RectF(btn.rect.left - o, btn.rect.top - o, btn.rect.right + o, btn.rect.bottom + o)
-                c.drawRoundRect(r, r.height() / 2, r.height() / 2, ring)
+                // (filter boxes with corners: a ring with the same corners)
+                val rr = skin?.corner?.let { bh * it + o } ?: (r.height() / 2)
+                c.drawRoundRect(r, rr, rr, ring)
             }
         }
     }
@@ -1025,7 +1034,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
     private fun lookColor(b: LauncherState.BottomStyle): Int = when (b) {
         LauncherState.BottomStyle.MATCH -> st.topStyle.swatch
         else -> LauncherState.TopStyle.entries.firstOrNull {
-            it != LauncherState.TopStyle.CARD && it != LauncherState.TopStyle.GLASS && st.matchFor(it) == b
+            it != LauncherState.TopStyle.CARD && it != LauncherState.TopStyle.GLASS && st.matchFor(it) == b.family
         }?.swatch ?: 0xFF8A8F9C.toInt()
     }
 
@@ -1942,14 +1951,19 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                     ic = "keyboard", desc = "In Android's keyboard list (it shows its usual warning)") {
                     TwinKeyboard.forgetStatus(); Launch.keyboardSettings(context)
                 })
-                row(RowSpec("kb2", "2. Make it your main keyboard", if (kb.main) "Main ✓" else "Choose  ›", if (kb.main) st.accent else null,
-                    ic = "keyboard", desc = "Android asks which keyboard to use") {
-                    TwinKeyboard.forgetStatus()
-                    if (!TwinKeyboard.enabled(context)) toast("Do step 1 first") else TwinKeyboard.choose(context)
-                })
-                row(RowSpec("kb3", "3. Let it open on the bottom screen", if (kb.overlay) "Allowed ✓" else "Allow  ›", if (kb.overlay) st.accent else null,
+                row(RowSpec("kb2", "2. Let it open on the bottom screen", if (kb.overlay) "Allowed ✓" else "Allow  ›", if (kb.overlay) st.accent else null,
                     ic = "bottom", desc = "Lets it show over an app down there") {
                     TwinKeyboard.forgetStatus(); Launch.overlaySettings(context)
+                })
+                row(RowSpec("kb3", "3. Make it your main keyboard", if (kb.main) "Main ✓" else "Choose  ›", if (kb.main) st.accent else null,
+                    ic = "keyboard", desc = "Android asks which keyboard to use") {
+                    TwinKeyboard.forgetStatus()
+                    if (!TwinKeyboard.enabled(context)) toast("Do step 1 first")
+                    else {
+                        // (Android's list may open on the other screen: the one you touched last)
+                        if (!TwinKeyboard.isMain(context)) toast("Choose Twin keyboard in Android's list")
+                        TwinKeyboard.choose(context)
+                    }
                 })
                 val kbBottom = KeyboardPanel.onBottom(context)
                 row(RowSpec("kbwhere", "Where it opens", ic = "keyboard", seg = listOf("Bottom screen", "With the app"), segAt = if (kbBottom) 0 else 1,

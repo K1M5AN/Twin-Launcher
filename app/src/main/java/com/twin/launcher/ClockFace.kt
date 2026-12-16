@@ -19,7 +19,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * The Clock widget's looks (Edit → a Clock → Look): Plain (as before), Match the top screen, or one of 20 styles.
+ * The Clock widget's looks (Edit → a Clock → Look): Plain (as before), Match the top screen, or one of 22 styles.
  * Each Clock keeps its own choice (style and font, see [ClockFonts]), saved by its widget id.
  */
 object ClockLooks {
@@ -37,18 +37,20 @@ object ClockLooks {
         METRO("metro", 11, "Metro map"),
         KAWAII("kawaii", 12, "Kawaii pastel"),
         POSTCARD("postcard", 13, "Postcard"),
-        FLIP("flip", 14, "Flip clock"),
-        ANALOG("analog", 15, "Analog"),
-        LCD("lcd", 16, "LCD"),
-        WORDS("words", 17, "Word clock"),
-        LED("led", 18, "LED dots"),
-        TEAR("tear", 19, "Tear-off calendar"),
-        ARC("arc", 20, "Day & night arc"),
+        TERMINAL("terminal", 14, "Terminal"),
+        VHS("vhs", 15, "Video store"),
+        FLIP("flip", 16, "Flip clock"),
+        ANALOG("analog", 17, "Analog"),
+        LCD("lcd", 18, "LCD"),
+        WORDS("words", 19, "Word clock"),
+        LED("led", 20, "LED dots"),
+        TEAR("tear", 21, "Tear-off calendar"),
+        ARC("arc", 22, "Day & night arc"),
     }
 
     /** As before 0.9.600 (the card of the bottom look, its text colors). */
     const val PLAIN = "plain"
-    /** The style of the top screen in use (1–13). */
+    /** The style of the top screen in use (1–15). */
     const val MATCH = "match"
 
     /** The style a Clock with style choice [code] draws in now; null = Plain. */
@@ -71,6 +73,8 @@ object ClockLooks {
         LauncherState.TopStyle.METRO -> Style.METRO
         LauncherState.TopStyle.KAWAII -> Style.KAWAII
         LauncherState.TopStyle.POSTCARD -> Style.POSTCARD
+        LauncherState.TopStyle.TERMINAL -> Style.TERMINAL
+        LauncherState.TopStyle.VHS -> Style.VHS
     }
 
     /** The name of style choice [code] ("Plain (as before)", "Match the top screen", "5 · Galaxy"). */
@@ -99,8 +103,8 @@ object ClockLooks {
 
     /** A style's corners as a share of the app's corner setting: a little squarer or rounder as the style is. */
     fun cornerK(style: Style): Float = when (style) {
-        Style.BOARD, Style.SECRET -> 0.45f
-        Style.POSTCARD -> 0.3f
+        Style.BOARD, Style.SECRET, Style.VHS -> 0.45f
+        Style.POSTCARD, Style.TERMINAL -> 0.3f
         Style.BOOK, Style.MAP -> 0.65f
         Style.KAWAII -> 1.25f
         else -> 1f
@@ -365,6 +369,8 @@ class ClockFace {
             ClockLooks.Style.METRO -> metro(bg)
             ClockLooks.Style.KAWAII -> kawaii(bg)
             ClockLooks.Style.POSTCARD -> postcard(bg)
+            ClockLooks.Style.TERMINAL -> terminal(bg)
+            ClockLooks.Style.VHS -> vhs(bg, rad)
             ClockLooks.Style.FLIP -> flip(bg)
             ClockLooks.Style.ANALOG -> analog(bg)
             ClockLooks.Style.LCD -> lcd(bg, rad)
@@ -1514,7 +1520,106 @@ class ClockFace {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------ 14 Flip clock
+    // ------------------------------------------------------------------------------------------------ 14 Terminal
+
+    private fun terminal(bg: Boolean) {
+        val black = 0xFF020A04.toInt()
+        val green = 0xFF39FF6A.toInt()
+        val dim = 0xFF1FA544.toInt()
+        val pad = U * 0.1f
+        if (bg) {
+            fill.color = black
+            c.drawRect(r, fill)
+            // The screen's fine lines, and a thin frame
+            fill.color = 0xFF04120A.toInt()
+            val step = max(3f, U * 0.03f)
+            val t = max(1f, step * 0.3f)
+            var y = T
+            while (y < T + H) { c.drawRect(L, y, L + W, min(T + H, y + t), fill); y += step }
+            line.color = 0xFF0C3A18.toInt()
+            line.strokeWidth = max(1.5f, U * 0.012f)
+            val inset = pad * 0.45f + line.strokeWidth / 2
+            rf.set(L + inset, T + inset, L + W - inset, T + H - inset)
+            c.drawRect(rf, line)
+            return
+        }
+        // C:\> TIME, the time (the hour over the minutes when tall), the date with the cursor
+        val face = f(Term.face)
+        val cap = U * 0.065f
+        val x = L + pad
+        val maxW = W - pad * 2
+        lineAt("C:\\> TIME", Term.face, x, T + pad + cap / 2, maxW, cap, dim, Paint.Align.LEFT, black)
+        val dateText = "${up(m.dayShort)} ${m.dayNum} ${up(m.monthShort)}_"
+        lineAt(dateText, face, x, T + H - pad - cap / 2, maxW, cap, green, Paint.Align.LEFT, black)
+        rf.set(x, T + pad + cap + U * 0.07f, x + maxW, T + H - pad - cap - U * 0.07f)
+        timeIn(rf, face, green, black, shape == TALL, Paint.Align.LEFT)
+    }
+
+    // ------------------------------------------------------------------------------------------------ 15 Video store
+
+    /** A VCR: its name on the lid, the time in red LED digits on its black display (or in the font you chose), the date and ▶ PLAY. */
+    private fun vhs(bg: Boolean, rad: Float) {
+        val cream = 0xFFFFF1DC.toInt()
+        val yellow = 0xFFFFD23F.toInt()
+        val pad = U * 0.09f
+        val cap = U * 0.07f
+        val gapY = U * 0.06f
+        // The display, between the name and the date
+        rf2.set(L + pad, T + pad + cap + gapY, L + W - pad, T + H - pad - cap - gapY)
+        val useLed = font == null
+        val rows = if (shape == TALL && m.mm.isNotEmpty()) listOf(m.hh, m.mm) else listOf(m.time)
+        // LED digits: as big as fit, centered (the unlit ones show on the display, behind)
+        val rowGap = rf2.height() * 0.08f
+        val dh = rows.minOf { s -> min((rf2.height() * 0.66f - rowGap * (rows.size - 1)) / rows.size, rf2.width() * 0.84f / max(0.1f, Vhs.ledWidth(s, 1f))) }
+        val blockH = dh * rows.size + rowGap * (rows.size - 1)
+        if (bg) {
+            fill.color = 0xFF2B2B2E.toInt()
+            c.drawRect(r, fill)
+            fill.color = 0xFF45454B.toInt()
+            c.drawRect(L, T, L + W, T + max(2f, U * 0.03f), fill)          // the lid's edge
+            val ir = max(0f, rad * 0.4f)
+            fill.color = 0xFF000000.toInt()
+            c.drawRoundRect(rf2, ir, ir, fill)
+            if (useLed) rows.forEachIndexed { i, s ->
+                val ghost = s.map { ch -> if (ch == ':') ':' else '8' }.joinToString("")
+                Vhs.led(c, ghost, rf2.centerX() - Vhs.ledWidth(ghost, dh) / 2, rf2.centerY() - blockH / 2 + i * (dh + rowGap), dh, Vhs.LED_OFF, Vhs.LED_OFF)
+            }
+            return
+        }
+        lineAt("TWIN VCR", Vhs.face, L + pad, T + pad + cap / 2, W - pad * 2, cap, cream, Paint.Align.LEFT, 0xFF2B2B2E.toInt())
+        if (useLed) {
+            // (on the unlit 8s drawn behind: the same places)
+            rows.forEachIndexed { i, s ->
+                Vhs.led(c, s, rf2.centerX() - Vhs.ledWidth(s, dh) / 2, rf2.centerY() - blockH / 2 + i * (dh + rowGap), dh, Vhs.LED, 0,
+                    edge = if (halo) 0xFF000000.toInt() else 0)
+            }
+        } else {
+            rf.set(rf2.left + rf2.width() * 0.08f, rf2.top + rf2.height() * 0.12f, rf2.right - rf2.width() * 0.08f, rf2.bottom - rf2.height() * 0.12f)
+            timeIn(rf, f(Vhs.face), Vhs.LED, 0xFF000000.toInt(), shape == TALL)
+        }
+        val dateText = "${up(m.dayShort)} ${m.dayNum} ${up(m.monthShort)}"
+        val dy = T + H - pad - cap / 2
+        if (shape == WIDE) {
+            lineAt(dateText, f(Vhs.face), L + pad, dy, W * 0.55f, cap, cream, Paint.Align.LEFT, 0xFF2B2B2E.toInt())
+            // ▶ PLAY on the right
+            val ps = fit("PLAY", Vhs.face, W * 0.3f, cap, "H")
+            val pw = widthOf("PLAY", Vhs.face, ps)
+            val tx = L + W - pad - pw
+            say("PLAY", Vhs.face, ps, tx, dy, yellow, Paint.Align.LEFT, edge(yellow), "H")
+            val ts = cap * 1.05f
+            path.reset()
+            path.moveTo(tx - ts * 1.25f, dy - ts / 2)
+            path.lineTo(tx - ts * 0.35f, dy)
+            path.lineTo(tx - ts * 1.25f, dy + ts / 2)
+            path.close()
+            fill.color = yellow
+            c.drawPath(path, fill)
+        } else {
+            lineAt(dateText, f(Vhs.face), L + W / 2, dy, W - pad * 2, cap, cream, Paint.Align.CENTER, 0xFF2B2B2E.toInt())
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ 16 Flip clock
 
     private fun flip(bg: Boolean) {
         val face = f(BOLD)
@@ -1568,7 +1673,7 @@ class ClockFace {
         lineAt(up(m.date), f(BOLD), L + W / 2, T + H - U * 0.1f - dateCap / 2, W * 0.84f, dateCap, 0xFF9A9A9A.toInt(), spacing = 0.2f)
     }
 
-    // ------------------------------------------------------------------------------------------------ 15 Analog
+    // ------------------------------------------------------------------------------------------------ 17 Analog
 
     private fun analog(bg: Boolean) {
         val dark = 0xFF1E1E22.toInt()
@@ -1649,7 +1754,7 @@ class ClockFace {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------ 16 LCD
+    // ------------------------------------------------------------------------------------------------ 18 LCD
 
     private fun lcd(bg: Boolean, rad: Float) {
         val inset = U * 0.074f
@@ -1741,7 +1846,7 @@ class ClockFace {
         c.drawPath(path, fill)
     }
 
-    // ------------------------------------------------------------------------------------------------ 17 Word clock
+    // ------------------------------------------------------------------------------------------------ 19 Word clock
 
     private fun words(bg: Boolean) {
         if (bg) {
@@ -1832,7 +1937,7 @@ class ClockFace {
         return sb.toString().take(n)
     }
 
-    // ------------------------------------------------------------------------------------------------ 18 LED dots
+    // ------------------------------------------------------------------------------------------------ 20 LED dots
 
     private fun led(bg: Boolean) {
         if (bg) {
@@ -1883,7 +1988,7 @@ class ClockFace {
         dot(x, y, rad, if (on) red else off)
     }
 
-    // ------------------------------------------------------------------------------------------------ 19 Tear-off calendar
+    // ------------------------------------------------------------------------------------------------ 21 Tear-off calendar
 
     private fun tear(bg: Boolean) {
         val dark = 0xFF222226.toInt()
@@ -1936,7 +2041,7 @@ class ClockFace {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------ 20 Day & night arc
+    // ------------------------------------------------------------------------------------------------ 22 Day & night arc
 
     private fun arc(bg: Boolean) {
         val mins = m.hour * 60 + m.minute

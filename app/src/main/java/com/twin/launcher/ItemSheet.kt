@@ -17,15 +17,17 @@ import kotlin.math.min
 /**
  * The look shared by the options (Y) and Settings: solid cards (nothing see-through, no blur) in the
  * bottom look's style: Departure board = square-ish, typewriter letters, a yellow edge; Kawaii = rounder,
- * with a sticker border; Galaxy = a violet edge.
+ * with a sticker border; Galaxy = a violet edge; Terminal = square-ish with a green edge; Video store = a yellow edge.
  */
 object SheetStyle {
     private val st = LauncherState
     val board get() = st.boardLook
     val kawaii get() = st.bottomLook == LauncherState.BottomStyle.KAWAII
     val galaxy get() = st.bottomLook == LauncherState.BottomStyle.GALAXY
+    val terminal get() = st.bottomLook.family == LauncherState.BottomStyle.TERMINAL
+    val vhs get() = st.bottomLook.family == LauncherState.BottomStyle.VHS
 
-    fun radius(r: Float) = when { board -> min(r, r * 0.3f + 4f); kawaii -> r * 1.3f; else -> r }
+    fun radius(r: Float) = when { board || terminal -> min(r, r * 0.3f + 4f); kawaii -> r * 1.3f; else -> r }
     fun label(s: String) = if (board) s.uppercase() else s
     private val bold = Typeface.create("sans-serif", Typeface.BOLD)
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -59,6 +61,8 @@ object SheetStyle {
             board -> { edge.color = (Board.YELLOW and 0x00FFFFFF) or (0x66 shl 24); edge.strokeWidth = 3f; inset(c, r, rr, 1.5f) }
             kawaii -> { edge.color = if (st.darkUi) 0xFF3B404C.toInt() else 0xFFFFFFFF.toInt(); edge.strokeWidth = max(4f, rr * 0.16f); inset(c, r, rr, edge.strokeWidth / 2) }
             galaxy -> { edge.color = 0x73AA96FF; edge.strokeWidth = 3f; inset(c, r, rr, 1.5f) }
+            terminal -> { edge.color = Term.DIM; edge.strokeWidth = 3f; inset(c, r, rr, 1.5f) }
+            vhs -> { edge.color = Vhs.HI; edge.strokeWidth = 3f; inset(c, r, rr, 1.5f) }
         }
     }
     private val tmp = RectF()

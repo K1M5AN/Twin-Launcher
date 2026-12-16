@@ -1,8 +1,11 @@
 package com.twin.launcher
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyCharacterMap
@@ -15,7 +18,7 @@ import android.widget.FrameLayout
 
 /**
  * Twin keyboard: Twin's own Android keyboard, set up in Settings → Home & system → Keyboard (3 steps: turn it on,
- * make it your main keyboard, let it open on the bottom screen). [KeyboardPanel] shows it; this sends its keys to
+ * let it open on the bottom screen, make it your main keyboard). [KeyboardPanel] shows it; this sends its keys to
  * the app: into a text box, or (a game with no text box) as key presses, like a USB keyboard's.
  * Nothing you type is kept, and nothing is sent anywhere but to the app you type in.
  */
@@ -29,7 +32,7 @@ class TwinKeyboard : InputMethodService() {
         /** Twin keyboard's id in Android's list of keyboards ("com.twin.launcher/.TwinKeyboard"). */
         fun id(ctx: Context): String = ComponentName(ctx, TwinKeyboard::class.java).flattenToShortString()
 
-        /** The 3 setup steps: turned on, the main keyboard, allowed over other apps (on the bottom screen). */
+        /** The 3 setup steps: turned on (1), the main keyboard (3), allowed over other apps on the bottom screen (2). */
         class Status(val on: Boolean, val main: Boolean, val overlay: Boolean) {
             val ready: Boolean get() = on && main && overlay
         }
@@ -61,10 +64,35 @@ class TwinKeyboard : InputMethodService() {
 
         fun overlayAllowed(ctx: Context): Boolean = try { Settings.canDrawOverlays(ctx) } catch (_: Throwable) { false }
 
-        /** Step 2: Android's "Choose keyboard" list (it opens only from the screen you just tapped). */
+        /**
+         * Step 3: Android's "Choose keyboard" list. Android opens it only when the screen it types into asks: the one
+         * with the focus (where you touched last; the controller goes there too), and that may be the other screen,
+         * not the one showing Settings. So Twin asks from its screen with the focus, a moment later (so a tap that
+         * just moved the focus has landed). [ctx]: the screen with Settings.
+         */
         fun choose(ctx: Context) {
-            try { ctx.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker() } catch (_: Throwable) { }
+            later.postDelayed({
+                for (c in askFrom(ctx, listOf(MainActivity.current, BottomActivity.current()), isMain(ctx))) {
+                    try { c.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker() } catch (_: Throwable) { }
+                }
+            }, 150L)
         }
+
+        /**
+         * Who asks Android for its list: Twin's screens that have the focus (one; both when each screen keeps its own –
+         * Android answers only the one it types into, and quietly ignores the other). None has it (a window of Twin's
+         * own over one): [ctx] and every screen of Twin's ask, and Android answers the right one. Twin keyboard already
+         * the main keyboard: Android answers any of them, so just one asks (one list): the one with the focus, or [ctx].
+         */
+        fun askFrom(ctx: Context, screens: List<Activity?>, main: Boolean): List<Context> {
+            val alive = screens.filterNotNull().distinct().filter { !it.isFinishing && !it.isDestroyed }
+            val focused = alive.filter { it.hasWindowFocus() }
+            if (main) return listOf(focused.firstOrNull() ?: ctx)
+            if (focused.isNotEmpty()) return focused
+            return (listOf(ctx) + alive).distinct()
+        }
+
+        private val later by lazy { Handler(Looper.getMainLooper()) }
 
         private const val FLAGS = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
         /** Ctrl, Alt, Shift: the key that goes down first, and what it adds to the keys after it. */

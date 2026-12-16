@@ -53,6 +53,20 @@ abstract class Skin {
     /** Color of ••• and ⚙ on a spot. */
     open fun spotInk(on: Boolean): Int = if (on) 0xFF101018.toInt() else text
 
+    /** Lettering for the filters (and the minimal look's names); null = the usual. */
+    open val face: Typeface? get() = null
+    /**
+     * Corners of the dock spots and filter boxes as a part of their height (0 = square), when they aren't round:
+     * the controller's ring follows them. null = round spots and pills.
+     */
+    open val corner: Float? get() = null
+    /** The same for the dock's spots alone (null = round); as the filter boxes unless a skin says otherwise. */
+    open val spotCorner: Float? get() = corner
+    /** A solid color for the small lines (dock divider, unlit page dots, scroll track); null = the usual see-through ones. */
+    open val line: Int? get() = null
+    /** The selected tile grows a little; false: it keeps its size (the skin shows the selection its own way). */
+    open val pops: Boolean get() = true
+
     // ---- shared helpers
     protected val p = Ui.paint()
     protected val stroke = Ui.paint(Paint.Style.STROKE)
@@ -88,6 +102,26 @@ abstract class Skin {
     }
 }
 
+/** How the bottom screen shows the games in Scroll / Pages (see [Skins.lay]). */
+enum class GridLay { TILES, LIST, SPINES }
+
+/**
+ * Games drawn as something else than tiles: the Terminal's list of files (wide rows), the Video store's tapes side
+ * by side (tall and narrow). The grid works out where each one goes; this draws them, and the parts that stay in
+ * place while they slide (the column names, the shelf, the line at the bottom).
+ */
+interface CellLook {
+    /**
+     * One game, folder or app in [r] (a row, a tape). [focused] = the controller is on the games (not on the dock or
+     * the filters); [lifted] = carried (Move).
+     */
+    fun cell(c: Canvas, item: Item, r: RectF, sel: Boolean, focused: Boolean, mixed: Boolean, lifted: Boolean)
+    /** Under the games: [head] = above the first row (the column names), [base] = under them (the shelf); empty = none. */
+    fun under(c: Canvas, head: RectF, base: RectF)
+    /** The line at the bottom, in [r]: [sel] = the selected item, number [index] (from 0) of [n]; screen [page] of [pages] (from 1). */
+    fun footer(c: Canvas, r: RectF, sel: Item?, index: Int, n: Int, page: Int, pages: Int)
+}
+
 object Skins {
     /** The bottom screen's skin right now, or null (a plain style, or the Departure board). */
     fun bottom(): Skin? = when (LauncherState.bottomLook) {
@@ -100,7 +134,26 @@ object Skins {
         LauncherState.BottomStyle.METRO -> MetroSkin
         LauncherState.BottomStyle.KAWAII -> KawaiiSkin
         LauncherState.BottomStyle.POSTCARD -> PostcardSkin
+        LauncherState.BottomStyle.TERMINAL, LauncherState.BottomStyle.TERMINAL_WINDOWS -> TerminalSkin
+        LauncherState.BottomStyle.VHS, LauncherState.BottomStyle.VHS_BOXES -> VhsSkin
         else -> null
+    }
+
+    /**
+     * How the bottom screen lays out the games in Scroll / Pages: tiles, or one list of files (Terminal), or tapes
+     * side by side on one shelf (Video store). Free style always uses tiles (Terminal windows, Video store boxes).
+     */
+    fun lay(): GridLay = when (LauncherState.bottomLook) {
+        LauncherState.BottomStyle.TERMINAL -> GridLay.LIST
+        LauncherState.BottomStyle.VHS -> GridLay.SPINES
+        else -> GridLay.TILES
+    }
+
+    /** What draws the rows / tapes of [lay] (null: tiles, drawn by the skin). */
+    fun cellLook(lay: GridLay): CellLook? = when (lay) {
+        GridLay.LIST -> TermList
+        GridLay.SPINES -> VhsShelf
+        GridLay.TILES -> null
     }
 
     /**
@@ -117,6 +170,15 @@ object Skins {
         LauncherState.TopStyle.SEA -> if (Ocean.tone == Tone.LIGHT) Ocean.INK else null
         LauncherState.TopStyle.SECRET -> Dossier.deskInk
         LauncherState.TopStyle.SHOWCASE -> if (LauncherState.toneFor(Tone.DARK) == Tone.LIGHT) 0xFF242832.toInt() else null
+        LauncherState.TopStyle.TERMINAL -> Term.GREEN
+        LauncherState.TopStyle.VHS -> Vhs.INK
+        else -> null
+    }
+
+    /** The clock strip and the button hints in the top style's own letters and colors (Terminal, Video store), or null. */
+    fun topLook(): StripLook? = when (LauncherState.shownTop) {
+        LauncherState.TopStyle.TERMINAL -> TermStrip
+        LauncherState.TopStyle.VHS -> VhsStrip
         else -> null
     }
 
@@ -135,6 +197,12 @@ object Skins {
 
     /** Highlight color on the bottom screen (selection ring, controller ring, active filter). */
     fun hi(): Int = bottom()?.hi ?: if (Board.bottom) Board.YELLOW else LauncherState.accent
+
+    /** A font that comes with the app (assets/fonts/[name].ttf, loaded once), else [fallback]. */
+    fun font(name: String, fallback: Typeface): Typeface = fonts.getOrPut(name) {
+        try { ClockFonts.loader(ClockFonts.Font(name, "", name, asset = name)) } catch (_: Throwable) { null } ?: fallback
+    }
+    private val fonts = HashMap<String, Typeface>()
 
     val serif: Typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
     val serifBold: Typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
@@ -157,6 +225,30 @@ object Skins {
         for (i in v.indices) while (k >= v[i]) { b.append(s[i]); k -= v[i] }
         return b.toString()
     }
+}
+
+/**
+ * How the clock strip (time, filter, battery) and the button hints look over a top style that has its own
+ * lettering (Terminal, Video store, see [Skins.topLook]). Everything solid: no shadows, nothing see-through.
+ */
+interface StripLook {
+    val face: Typeface
+    /** Text size against the usual (a font with small letters gets bigger). */
+    val scale: Float
+    /** The time, the battery, the letters on the keys. */
+    val ink: Int
+    /** The filter's name and the hints' words. */
+    val dim: Int
+    /** The A key. */
+    val hi: Int
+    val onHi: Int
+    /** The other keys: their fill, and their edge (0 = none). */
+    val key: Int
+    val keyEdge: Int
+    /** The keys' corners, as a part of their height (0 = square … 0.5 = round). */
+    val round: Float
+    /** "ALL GAMES  128" with the shoulder buttons around it when L / R switch the filter ([lr]). */
+    fun filter(name: String, lr: Boolean): String
 }
 
 /**

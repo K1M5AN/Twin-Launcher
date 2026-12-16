@@ -1,3 +1,6 @@
+<img width="900" height="600" alt="Untitled-1" src="https://github.com/user-attachments/assets/5241fe66-8ccf-4c16-9a7a-c55176c3e921" />
+
+
 # Twin Launcher — light dual-screen game launcher for the AYN Thor
 
 A small home screen for the Thor's two screens. It plays the ROMs in the folders you add, detects your
@@ -15,6 +18,23 @@ for every tile picture that loads on the bottom screen.
 
 ## What's new
 
+- **1.2.4** – Twin keyboard's set-up steps in a new order: 1. Turn it on · 2. Let it open on the bottom screen ·
+  3. Make it your main keyboard. The "main keyboard" step works again: Android opens its "Choose keyboard" list only
+  for the screen you touched last (the controller goes there too), so Twin now asks from that screen, even when
+  Settings is on the other one. The list may open on the top screen; choose Twin keyboard there.
+- **1.2.3** – The bottom screen of the two new styles now looks like their first drawings:
+  **Terminal** – your games as a list of files, a page at a time, like DIR: NAME, TYPE, PLAYED, FAV, the selected one
+  in reverse; down at the bottom `TAP A FILE · A RUN · Y OPTIONS` and the page.
+  **Video store** – the tapes side by side on one shelf, spines out: a small picture, the name going down, the system on
+  a black band; the selected tape is pulled up with a yellow edge. Black dock with yellow buttons, the filters are
+  red and yellow store signs.
+  The 1.2.2 looks are still there as **Terminal windows** and **Video store boxes** (Settings → Look & sound → Bottom
+  screen). Free style (and a list with widgets) always shows the windows / boxes.
+- **1.2.2** – Two new styles, each on both screens, with their own clock look too:
+  **Terminal** – green letters on a black screen, like an old PC: `C:\PS2> RUN STARFALL.ISO`, the picture in green,
+  the game listed like a file, `PRESS A TO RUN_`; down below every game is a little green window.
+  **Video store** – your game as a tape box, its picture on an old TV, a VCR that counts your play time and
+  **▶ PLAY**; down below the games are tapes on wooden shelves. (Settings → Look & sound → Top screen.)
 - **1.2.1** – **Twin keyboard** (see [below](#twin-keyboard)): Twin's own keyboard. As your main keyboard it opens on
   the lower half of the bottom screen when you tap a text box in any app, on either screen, so it never covers the
   app on top. For a game with no text box (a name to type in a Windows game), the new **keyboard button in the
@@ -48,7 +68,7 @@ for every tile picture that loads on the bottom screen.
 
 ## What you get (3DS style)
 
-**Top screen: the selected game, big** (thirteen looks, in Settings → Look & sound → Top screen)
+**Top screen: the selected game, big** (fifteen looks, in Settings → Look & sound → Top screen)
 - **Showcase** (default, like a console game page): dark and cinematic (Light and OLED too, see Theme). A soft, blurred copy of the game's
   art fills the screen. The sharp background picture runs across the top at its own shape (nothing is cut) and fades
   into that blur. Box art is on the left. Logo, system, emulator and **Ⓐ Launch** are on the right in white.
@@ -107,13 +127,43 @@ for every tile picture that loads on the bottom screen.
   readable). The writing side says "Greetings from" + the name in big retro letters, has a stamp (the cover) with a
   postmark (emulator and play time) pressed onto its corner, a note ("Spent 2 h 15 min here on 7 trips. Wish you
   were here! — last visit: yesterday"), and **(A) Visit ✈**.
+- **Terminal**: green letters on a black screen, like an old PC (VT323 letters). The command that starts the game types
+  itself in as you move (`C:\PS2> RUN STARFALL.ISO`: the system's folder, the name in 8 letters, the file type); the
+  picture shows in green in a double-lined box with the short name in its top line; beside it **[ GAME INFO ]** lists
+  NAME, SYSTEM, EMULATOR (NONE - PRESS Y in amber when there's none), PLAYED, RUNS, LAST, FAVORITE and FILE. A folder
+  is `CD PS2` with its number of files. **`PRESS A TO RUN_`** (the cursor blinks for a few seconds after you move).
+  The clock strip and the button hints are green letters too (the A key in reverse).
+  On the bottom screen the games are a list of files, a page at a time (like DIR): NAME (STARFALL_RANGERS.ISO), TYPE
+  (PS2, ANDROID, `<DIR>` for a folder, APP), PLAYED (12 H 40 M; a folder: its number of files) and FAV (*), with the
+  column names on a dark green band; the selected file is in reverse (only a green edge while you're on the dock or
+  the filters, amber while you move it). Up / down go on to the next page and back, left / right jump a page; swipe
+  for the next page. At the bottom: `TAP A FILE · A RUN · Y OPTIONS` and the page (PAGE 1/3). Game grid size sets
+  the lines on a page (Big 7, Normal 10, Compact 12, Many 14); Scroll shows pages too. **Terminal windows** (Settings
+  → Bottom screen) shows every game as a little green window with its short name on top (STARFALL.ISO) instead.
+  The filter in use is in reverse (dark on green). Light: dark green on pale green paper; OLED: pure black.
+- **Video store**: an old video store. On the left the game's tape box: TWIN VIDEO on top, its box art as the cover,
+  the name (or its logo) on a strip in the system's color with system · play time, a round sticker with the system,
+  and **NEW RELEASE** (never played) or **★ STAFF PICK** (a favorite). On the right an old TV shows the game's picture
+  with PLAY ▶ · SP · CH 07 on the screen; under it play time, last played and the emulator ("player"); then a VCR: the
+  tape's label (the file name), a red LED counter with the time you played (12:40 = 12 h 40 min) and **▶ PLAY**.
+  Tall capitals (Bebas Neue) in the clock strip and the hints. On the bottom screen the tapes stand side by side on
+  one shelf, spines out, in front of a wooden wall: a small picture on top, the name going down the spine, the
+  system in yellow on a black band (a folder: its number of tapes); each spine has its system's color, a little
+  lighter or darker for each game. The selected tape is pulled up with a yellow edge. At the bottom: ▶ its name and
+  TAP A TAPE · A TO PLAY (which tape of how many, when they don't all fit). Black dock with yellow buttons; the
+  filters are store signs (the one in use red, the others yellow). Game grid size sets the tapes on a page (Big 7,
+  Normal 10, Compact 12, Many 14). **Video store boxes** (Settings → Bottom screen) shows tape boxes standing on
+  wooden shelves instead, their system on a label strip, the selected one pulled out with a yellow edge (it doesn't
+  grow, so the shelves stay straight), black store signs and a shelf dock with VCR buttons.
+  Light: a pale store (red where the dark store has yellow); OLED: black walls.
 - On the light styles (Treasure map, Paper cut-out, Metro map, Kawaii pastel, Postcard) the clock strip turns dark
-  so it stays readable.
+  so it stays readable. Terminal and Video store have their own clock strip and hints (solid, no shadow).
 - In every themed style the game's name is always shown in full and stands still: as it is if it fits, a little
   smaller if it's long, on two smaller lines if it's very long. It never takes more room than one normal line, so
   nothing around it moves, and the text above the Launch button always has its own place (nothing sits under it).
 - Every style's Launch spot can be tapped as well as pressing A, and shows that it's starting (BOARDING…, Landing…,
-  Diving…, Turning the page…, Setting sail…, Starting…, OPENING FILE…, Boarding…, Here we go! ♡, Off we go! ✈).
+  Diving…, Turning the page…, Setting sail…, Starting…, OPENING FILE…, Boarding…, Here we go! ♡, Off we go! ✈,
+  LOADING…, PLAYING).
 - **Card**: everything inside one rounded card, with the background picture darkened behind it.
 - Clock, battery, and the current filter (**All games / Favorites**). Use **L / R** to switch.
 - Status icons next to the battery, updated the moment something changes:
@@ -171,17 +221,19 @@ for every tile picture that loads on the bottom screen.
     In Edit, select a widget, then the half-circle chip or **SELECT**: its background **transparency**, 0 % (solid) to
     100 % (only its text).
   - **Clock look** (in Edit, select a Clock, then **SELECT** or the **Look** chip; or hold it → Clock style / Clock font):
-    - **Style**: **Plain** (as before, the default), **Match the top screen** (it changes with the top style: 1–13), or one of 20:
+    - **Style**: **Plain** (as before, the default), **Match the top screen** (it changes with the top style: 1–15), or one of 22:
       1 Showcase, 2 Card, 3 Glass card, 4 Departure board, 5 Galaxy, 6 Underwater, 7 Storybook, 8 Treasure map,
-      9 Paper cut-out, 10 Secret file, 11 Metro map, 12 Kawaii pastel, 13 Postcard, 14 Flip clock, 15 Analog, 16 LCD,
-      17 Word clock (English, 5-minute steps), 18 LED dots, 19 Tear-off calendar, 20 Day & night arc (sun by day, moon at night).
+      9 Paper cut-out, 10 Secret file, 11 Metro map, 12 Kawaii pastel, 13 Postcard, 14 Terminal (`C:\> TIME`, green
+      letters), 15 Video store (a VCR: red LED digits), 16 Flip clock, 17 Analog, 18 LCD,
+      19 Word clock (English, 5-minute steps), 20 LED dots, 21 Tear-off calendar, 22 Day & night arc (sun by day, moon at night).
       Each one has its own layout for 2×1, 1×1, 2×2 and 1×2 (tall: the hour over the minutes).
     - **Font** for the time and date, with any style: A the style's own (default); B–K built into Android (Bold, Regular,
       Thin, Condensed, Serif, Mono, Typewriter, Casual, Script, Small caps); L–AI come with the app (Pixel, Digital, Tall,
       Rounded, Comic book, Cartoon, Bouncy cartoon, Chunky, Bubble letters, Spooky drip, Neon tubes, Sci-fi, 3D shade,
       3D outline, Marker, Kid's handwriting, Pirate, Gothic, Fantasy, Glitch, Wet paint, Western, Stencil, Retro script).
       The list shows each font in itself. Free fonts (SIL Open Font License / Apache 2.0): files and licences in
-      app/src/main/assets/fonts (about 1.9 MB). Letters a font doesn't have (Thai, ♡ …) come from Android's own fonts.
+      app/src/main/assets/fonts (about 2 MB; terminal.ttf = VT323, the Terminal style's letters). Letters a font
+      doesn't have (Thai, ♡ …) come from Android's own fonts.
     - **Transparency** with a style fades its background (card, paper, cells, space, water, compass …); the time, the date
       and stickers stay. From 60 % a thin outline goes round the time and date (no blur, no shadow).
     - Each Clock keeps its own look (saved by the app, not in the layout: older versions just show it Plain).
@@ -197,7 +249,7 @@ for every tile picture that loads on the bottom screen.
     game**. Apps: **Open · Favorite · Pin to dock · the other screen**, then In the game list, Top screen background,
     App info. D-pad + **A** choose, **B** back / close, **Y** close; or touch (tap outside the card closes it).
     It takes the look's style: Departure board = typewriter letters and a yellow edge, Kawaii = rounder with a sticker
-    border, Galaxy = a violet edge.
+    border, Galaxy = a violet edge, Terminal = square-ish with a green edge, Video store = a yellow edge.
 
 **Settings** (gear in the dock, or START) is organized in groups. See [Settings](#settings-gear-in-the-dock-or-start).
 
@@ -244,9 +296,9 @@ there with the Thor's own screen tools.
 - While an app is on the bottom screen, the grid can't be seen down there. **The top screen turns into the full
   launcher by itself**, in a minimal look: 2 rows of games (pages with dots), and the selected game's name with
   "system · emulator" underneath (a long name gets smaller or goes on two lines, always in full). No button hints. With a themed style (Departure board,
-  Galaxy, Underwater, Storybook, Treasure map, Paper cut-out, Secret file, Metro map, Kawaii pastel, Postcard) it
-  matches that style: its background, its tiles, and its colors for the clock and the name (board letters on the
-  Departure board); with the other styles it's a plain dark background. It has all your games, filters (L / R), App (X), Options (Y) and Settings (START), with touch
+  Galaxy, Underwater, Storybook, Treasure map, Paper cut-out, Secret file, Metro map, Kawaii pastel, Postcard, Terminal,
+  Video store) it matches that style: its background, its tiles, and its colors for the clock and the name (board
+  letters on the Departure board, green VT323 letters on the Terminal, tall capitals in the Video store); with the other styles it's a plain dark background. It has all your games, filters (L / R), App (X), Options (Y) and Settings (START), with touch
   and controller. Your app on the bottom screen keeps running.
 - When you want the grid back down: press **Home on the bottom screen** (or close the app there).
 - If you close the app on the bottom screen, or press Home down there, the grid comes back to the bottom by itself
@@ -275,13 +327,14 @@ you type in keeps its whole screen, and it can type into an app on either screen
   deleting), **X** space, **Y** Shift, **L1 / R1** ABC ↔ ?123 ↔ PC, **START** Enter, **SELECT** hides. The buttons
   that do a key's job are written on it.
 - **Set it up once**: Settings → Home & system → **Keyboard**: 1. Turn on Twin keyboard (Android's keyboard list;
-  it shows its usual warning for any keyboard) · 2. Make it your main keyboard · 3. Let it open on the bottom screen
-  ("Display over other apps"). Each step shows ✓ when done. The dock button takes you there until all 3 are done.
+  it shows its usual warning for any keyboard) · 2. Let it open on the bottom screen ("Display over other apps") ·
+  3. Make it your main keyboard (Android's "Choose keyboard" list; it opens on the screen you touched last, so it may
+  be the top one). Each step shows ✓ when done. The dock button takes you there until all 3 are done.
 - **Where it opens**: Bottom screen (default) or **With the app** (on the app's own screen, like other keyboards).
   With the bottom screen off, a text box gets it on the app's screen.
 - English letters for now: no word suggestions, voice typing or emoji. **Nothing you type is kept**, and it goes
   nowhere but into the app you type in.
-- To go back to your old keyboard: step 2 again (choose it), or Android's keyboard settings.
+- To go back to your old keyboard: step 3 again (choose it), or Android's keyboard settings.
 
 ## Now playing (while a game plays)
 
@@ -399,7 +452,7 @@ them the way a home screen does: as **shortcuts**.
 ## The picture in the top screen's frame
 
 Most top styles show the game's background picture in a frame (Metro map, Secret file, Paper cut-out, Treasure
-map, Kawaii, Postcard …). A background is very wide, so only its middle fits and the important part can be cut off.
+map, Kawaii, Postcard, Terminal, Video store's TV …). A background is very wide, so only its middle fits and the important part can be cut off.
 - **Y on the game → Move the top picture.** The top screen shows it live:
   - **D-pad** (or drag on the bottom screen) moves it, **L / R** (or pinch) zooms out / in,
   - **X**: the whole picture ↔ fill the frame (empty sides get a soft blur of the same picture),
@@ -408,7 +461,7 @@ map, Kawaii, Postcard …). A background is very wide, so only its middle fits a
   Android / Windows game whose app renames it keeps its pictures (they get the new name the first time it shows).
 - **Y → Top picture: Background | Box art** shows the box art in the frame instead (and back again). It's only there
   when it changes something: the top style frames the picture (Departure board, Treasure map, Paper cut-out, Secret
-  file, Metro map, Kawaii, Postcard) and the game has both a background and a box art.
+  file, Metro map, Kawaii, Postcard, Terminal, Video store) and the game has both a background and a box art.
 - **Settings → Look & sound → Pictures in frames**: start every game with **Whole picture** or **Fill the frame**.
 
 ## Bottom screen wallpaper
@@ -441,7 +494,7 @@ in space, beside the planet), **Underwater** (in a brass rim like the porthole's
 rolled ends; the lines under it move down a little), **Metro map** (Sign: on a black station sign with the line badge
 and a strip in the line's color · Flat: beside the line badge, a thin outline),
 **Kawaii pastel** (a sticker: a white edge and a lavender line, tilted), **Paper cut-out** (cut out of paper, stuck on
-top of the info card). Edges are the logo's own shape, never blurred. The other styles keep the name, in their own
+top of the info card), **Video store** (on the tape box, instead of the name). Edges are the logo's own shape, never blurred. The other styles keep the name, in their own
 lettering. **Settings → Look & sound → Game logo on the top screen**: off, every style shows the name. With the
 Treasure map or the Metro map in use (and logos on), the row under it picks its look: **Logo on the treasure map**
 (Inked / Scroll) or **Logo on the metro map** (Sign / Flat); with any other style the row isn't there.
@@ -616,8 +669,8 @@ Android's folder and picture pickers open on the top screen; the bottom screen s
 | **Games & folders** | File access · Rescan · Sort · Hidden games · Play Store games · your game folders (tap to change what's inside, ✕ to remove) · + Add a folder |
 | **Emulators** | Each system you have games for. Tap one to pick from the installed emulators, or find more in the Play Store |
 | **Box art** | SteamGridDB API key · Get a free API key (opens the page) · Scrape missing pictures · Auto-scrape · which of the 4 pictures to scrape · **Pictures of games that are gone** (finds the pictures of games you deleted, moved or renamed and asks before deleting them; only when every games folder can be read) · Delete scraped pictures |
-| **Look & sound** | **Top screen** – every style as a card, two per row (Showcase / Glass card / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard / Card): a picture of its top screen with your selected game, and in the corner the bottom screen that goes with it, with your games (both drawn by the launcher itself, so they look like the real thing), its name and a short note; "✓ In use" marks yours. Move onto one with the D-pad and the top screen shows it for real (the hints say **A Use …**); **A** (or a tap) uses it, **B** goes back to the one you had · **Bottom screen** – cards too, three per row: each look as a picture of the bottom screen with your games, the top screen in use in its corner, "✓ In use" on yours; **A** (or a tap) uses it. **Match top screen** (default: each top style brings its own bottom look – Showcase and Glass card → blurred game art, Departure board → board tiles, Galaxy → planets in space, Underwater → water with a porthole on the selected game, Storybook → plates on a cream page with index-tab filters and a ribbon on the selected game, Treasure map → parchment with the games in sepia, the selected one in color with a red X, ribbon-banner filters, Paper cut-out → paper-mounted cards on a paper sky, the selected one lifted on a coral mount, Secret file → photos on a manila folder with folder-tab filters, the selected one paper-clipped in red, Metro map → colored lines running through each row of games and a yellow line down the selected game's column, Kawaii pastel → tilted stickers on pink polka dots with a heart on the selected one, Postcard → stamps inside an airmail border with a red PLAY postmark on the selected one, Card → stripes) or always one of Blurred game art / Plain / Stripes / System color / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard – the same style also sits around the Card on the top screen, and every style follows the dark / light theme and the selected game, so both screens match. **Departure board** on the bottom: black, every tile shows its whole picture with nothing drawn over it (a game without box art shows its card with the system and its full name), a yellow frame marks the selected game, the filters are words of letter cells, and the dock icons fill their square cells – no lines anywhere) · **Theme**: Style's own (default: each style as it was designed) · Light · Dark · OLED (black) – every style has all three, made to match it: Galaxy Light is a pale dawn sky, Underwater Light a bright lagoon, Storybook Dark has dark pages with cream text, Treasure map Dark is a night map in gold ink, Paper cut-out Dark a night with a moon, Kawaii Dark deep plum, the Departure board Light has white flap cells; OLED makes the backgrounds pure black (least power on the Thor's OLED screens) and keeps each style's colors for the details; Settings, the dock and the plain looks follow it too · Color · **Tile corners** in % (0 % square … 32 % usual … 100 % circle; − / + buttons, or tap for a slider; game tiles, folders and box art) · **Game grid** (Scroll / Pages / Free style (Scroll) / Free style (Pages)) · **File name on the top screen** (on / off) · **Game logo on the top screen** (on: the logo instead of the name, in the styles that show one · off: always the name) · with the Treasure map in use: **Logo on the treasure map** (Inked / Scroll) · with the Metro map in use: **Logo on the metro map** (Sign / Flat) · Sounds |
-| **Home & system** | Two screens (top screen already in use: new apps and pages open on the bottom, or replace the top one) · **Keyboard**: Twin keyboard's 3 steps (Turn on · Make it your main keyboard · Let it open on the bottom screen, ✓ when done) · Where it opens (Bottom screen · With the app) · **While you play**: Now playing screen (on / off) · Dim after 5 s / 10 s / 30 s / 1 min · How dim (10 … 100 %) · Burn-in guard · Change the Now playing screen › (the default; see [Now playing](#now-playing-while-a-game-plays)) · **Choose which apps show** in ••• (every app with its icon: Shown ✓ / Hidden, Show all, Hide all) · Make Twin your home screen · Android settings · Twin app info & permissions |
+| **Look & sound** | **Top screen** – every style as a card, two per row (Showcase / Glass card / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard / Terminal / Video store / Card): a picture of its top screen with your selected game, and in the corner the bottom screen that goes with it, with your games (both drawn by the launcher itself, so they look like the real thing), its name and a short note; "✓ In use" marks yours. Move onto one with the D-pad and the top screen shows it for real (the hints say **A Use …**); **A** (or a tap) uses it, **B** goes back to the one you had · **Bottom screen** – cards too, three per row: each look as a picture of the bottom screen with your games, the top screen in use in its corner, "✓ In use" on yours; **A** (or a tap) uses it. **Match top screen** (default: each top style brings its own bottom look – Showcase and Glass card → blurred game art, Departure board → board tiles, Galaxy → planets in space, Underwater → water with a porthole on the selected game, Storybook → plates on a cream page with index-tab filters and a ribbon on the selected game, Treasure map → parchment with the games in sepia, the selected one in color with a red X, ribbon-banner filters, Paper cut-out → paper-mounted cards on a paper sky, the selected one lifted on a coral mount, Secret file → photos on a manila folder with folder-tab filters, the selected one paper-clipped in red, Metro map → colored lines running through each row of games and a yellow line down the selected game's column, Kawaii pastel → tilted stickers on pink polka dots with a heart on the selected one, Postcard → stamps inside an airmail border with a red PLAY postmark on the selected one, Terminal → a list of files a page at a time, the selected one in reverse, square filter boxes, Video store → tapes side by side on one shelf, the selected one pulled up with a yellow edge, red and yellow store signs, Card → stripes) or always one of Blurred game art / Plain / Stripes / System color / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard / Terminal / Terminal windows (little green windows with short DOS names) / Video store / Video store boxes (tape boxes on wooden shelves) – the same style also sits around the Card on the top screen, and every style follows the dark / light theme and the selected game, so both screens match. **Departure board** on the bottom: black, every tile shows its whole picture with nothing drawn over it (a game without box art shows its card with the system and its full name), a yellow frame marks the selected game, the filters are words of letter cells, and the dock icons fill their square cells – no lines anywhere) · **Theme**: Style's own (default: each style as it was designed) · Light · Dark · OLED (black) – every style has all three, made to match it: Galaxy Light is a pale dawn sky, Underwater Light a bright lagoon, Storybook Dark has dark pages with cream text, Treasure map Dark is a night map in gold ink, Paper cut-out Dark a night with a moon, Kawaii Dark deep plum, the Departure board Light has white flap cells, Terminal Light is dark green on pale green paper, Video store Light a pale store (lavender on top, light wood below); OLED makes the backgrounds pure black (least power on the Thor's OLED screens) and keeps each style's colors for the details; Settings, the dock and the plain looks follow it too · Color · **Tile corners** in % (0 % square … 32 % usual … 100 % circle; − / + buttons, or tap for a slider; game tiles, folders and box art) · **Game grid** (Scroll / Pages / Free style (Scroll) / Free style (Pages)) · **File name on the top screen** (on / off) · **Game logo on the top screen** (on: the logo instead of the name, in the styles that show one · off: always the name) · with the Treasure map in use: **Logo on the treasure map** (Inked / Scroll) · with the Metro map in use: **Logo on the metro map** (Sign / Flat) · Sounds |
+| **Home & system** | Two screens (top screen already in use: new apps and pages open on the bottom, or replace the top one) · **Keyboard**: Twin keyboard's 3 steps (Turn on · Let it open on the bottom screen · Make it your main keyboard, ✓ when done) · Where it opens (Bottom screen · With the app) · **While you play**: Now playing screen (on / off) · Dim after 5 s / 10 s / 30 s / 1 min · How dim (10 … 100 %) · Burn-in guard · Change the Now playing screen › (the default; see [Now playing](#now-playing-while-a-game-plays)) · **Choose which apps show** in ••• (every app with its icon: Shown ✓ / Hidden, Show all, Hide all) · Make Twin your home screen · Android settings · Twin app info & permissions |
 | **About** | Version · **Check for updates** (see [below](#check-for-updates)) · counts, credits |
 
 ## Build the APK
@@ -699,7 +752,7 @@ GitHub's "latest" skips drafts and pre-releases. Sign every APK with the same ke
 | `MainActivity.kt`, `PreviewView.kt`, `TopBars.kt` | Top screen (big preview) |
 | `Board.kt` | Departure board look: flap cells (both screens) and the top screen board |
 | `Skins.kt` | Shared parts of the themed styles: the bottom-screen skin (background, tiles, filter chips, dock spots) and the top-screen painter base |
-| `Galaxy.kt`, `Underwater.kt`, `Storybook.kt`, `TreasureMap.kt`, `PaperCut.kt`, `SecretFile.kt`, `MetroMap.kt`, `Kawaii.kt`, `Postcard.kt` | The themed styles (top screen + matching bottom screen) |
+| `Galaxy.kt`, `Underwater.kt`, `Storybook.kt`, `TreasureMap.kt`, `PaperCut.kt`, `SecretFile.kt`, `MetroMap.kt`, `Kawaii.kt`, `Postcard.kt`, `Terminal.kt`, `VideoStore.kt` | The themed styles (top screen + matching bottom screen) |
 | `BottomActivity.kt`, `TileGridView.kt`, `BottomViews.kt` | Bottom screen grid, filter bar, Options |
 | `Controls.kt` | Controller buttons (same on both screens) |
 | `DockView.kt` | The dock with pinned apps |

@@ -271,7 +271,7 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
 
         // Divider
         val divX = appsRect.left - gap
-        p.color = Palette.shadow()
+        p.color = skin?.line ?: Palette.shadow()
         c.drawRect(divX - 1.5f, cy - d * 0.35f, divX + 1.5f, cy + d * 0.35f, p)
 
         // Pinned apps
@@ -326,10 +326,12 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
             rects.getOrNull(st.zoneIndex.coerceIn(0, rects.size - 1))?.let { r ->
                 ring.color = Skins.hi()
                 ring.strokeWidth = d * 0.07f
-                if (board) {
+                // (spots with corners – board cells, the Terminal's boxes, the VCR's buttons: a ring with the same corners)
+                val k = if (board) 0.14f else skin?.spotCorner
+                if (k != null) {
                     val o = d * 0.09f
                     val rr = RectF(r.left - o, r.top - o, r.right + o, r.bottom + o)
-                    c.drawRoundRect(rr, d * 0.14f + o, d * 0.14f + o, ring)
+                    c.drawRoundRect(rr, d * k + o, d * k + o, ring)
                 } else c.drawCircle(r.centerX(), r.centerY(), d / 2 + d * 0.09f, ring)
             }
         }

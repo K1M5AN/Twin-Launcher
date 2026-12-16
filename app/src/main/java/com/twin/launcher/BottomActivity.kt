@@ -25,6 +25,8 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
         private var shownBy: BottomActivity? = null
         /** The newest bottom screen. Android may start a fresh one when you press Home down there; only one lives. */
         private var live: BottomActivity? = null
+        /** The bottom screen (for Android's keyboard list, which opens only from the screen with the focus), or null. */
+        fun current(): BottomActivity? = live
         private const val PICK_FOLDER = 7
         private const val PICK_ART_FOLDER = 11
         private const val PICK_IMAGE = 9

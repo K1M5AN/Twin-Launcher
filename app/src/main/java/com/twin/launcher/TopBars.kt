@@ -96,6 +96,38 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         if (room > h) Ui.textCentered(c, Ui.ellipsize(label, mono, room), w / 2, cy, mono)
     }
 
+    private val lookPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    /** Terminal / Video store: the time on the left, the filter in the middle, the battery on the right, in its letters. */
+    private fun drawLookStrip(c: Canvas, w: Float, h: Float, look: StripLook) {
+        val cy = h * 0.55f
+        val side = h * 0.75f
+        lookPaint.typeface = look.face
+        lookPaint.textSize = h * 0.4f * look.scale
+        lookPaint.color = look.ink
+        val time = Status.time(context)
+        Ui.textLeft(c, time, side, cy, lookPaint)
+        val left = side + lookPaint.measureText(time)
+        // … [✈ wifi bt] [battery] 87%
+        lookPaint.textSize = h * 0.3f * look.scale
+        val pctText = "${SysStatus.pct}%"
+        val pctW = lookPaint.measureText(pctText)
+        Ui.textLeft(c, pctText, w - side - pctW, cy, lookPaint)
+        val bh = h * 0.28f
+        val bx = w - side - pctW - h * 0.15f - bh * 2.3f
+        StatusIcons.battery(c, bx, cy, bh, look.ink, p)
+        val iconsLeft = StatusIcons.icons(c, bx - h * 0.3f, cy, h * 0.3f, look.ink)
+        val t = st.tab ?: return
+        if (t.id == Tab.ALL && st.onlyAllGames) return     // only one list: no filter name
+        lookPaint.textSize = h * 0.27f * look.scale
+        lookPaint.color = look.dim
+        val count = if (t.items.isEmpty()) "" else "  ${t.items.size}"
+        val label = look.filter(t.title.uppercase() + count, !(t.isApps || t.isFolder))
+        // Centered, but never over the time or the icons
+        val room = 2 * minOf(w / 2 - left, iconsLeft - w / 2) - h * 0.6f
+        if (room > h) Ui.textCentered(c, Ui.ellipsize(label, lookPaint, room), w / 2, cy, lookPaint)
+    }
+
     // As the top screen shows it (a style you're looking at in Settings, too)
     override fun onDraw(c: Canvas) {
         LauncherState.drawAs(LauncherState.shownTop) { drawStrip(c) }
@@ -108,14 +140,17 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         val cy = h * 0.55f
         val side = h * 0.75f
         if (onArt && Board.top) { drawBoardStrip(c, w, h); return }
+        if (onArt) Skins.topLook()?.let { drawLookStrip(c, w, h, it); return }
 
         // Light top styles (parchment, paper sky) get dark ink instead of white
         val ink = if (onArt) Skins.topInk() else null
         // Minimal look (the games are up here): the style's own text color, so it reads on its background
         val fg = ink ?: if (onArt) 0xFFFFFFFF.toInt() else if (minimal) Skins.gridText() else Palette.text()
         val boardLetters = minimal && Board.bottom
-        timePaint.typeface = if (boardLetters) Board.mono else Skins.sansBold
-        smallPaint.typeface = if (boardLetters) Board.mono else Skins.sansBold
+        // (Terminal, Video store: their own letters there too)
+        val skinFace = if (minimal && !boardLetters) Skins.bottom()?.face else null
+        timePaint.typeface = if (boardLetters) Board.mono else skinFace ?: Skins.sansBold
+        smallPaint.typeface = if (boardLetters) Board.mono else skinFace ?: Skins.sansBold
         if (onArt && ink == null) {
             timePaint.setShadowLayer(h * 0.06f, 0f, h * 0.015f, 0x99000000.toInt())
             smallPaint.setShadowLayer(h * 0.06f, 0f, h * 0.015f, 0x99000000.toInt())
@@ -156,8 +191,8 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         }
         if (minimal) {
             // "All games  22" in plain text, centered (in the style's colors; board letters on the board)
-            namePaint.typeface = if (boardLetters) Board.mono else Skins.sansBold
-            countPaint.typeface = if (boardLetters) Board.mono else Skins.sans
+            namePaint.typeface = if (boardLetters) Board.mono else skinFace ?: Skins.sansBold
+            countPaint.typeface = if (boardLetters) Board.mono else skinFace ?: Skins.sans
             namePaint.textSize = h * 0.3f
             namePaint.color = if (boardLetters) Board.YELLOW else Skins.gridText()
             countPaint.textSize = h * 0.26f
@@ -314,8 +349,9 @@ class CaptionView(ctx: Context) : View(ctx), LauncherState.Listener {
         if (twoLines) {
             // In the style's colors (board letters on the Departure board); a long name gets smaller / two lines
             val board = Board.bottom
-            titlePaint.typeface = if (board) Board.mono else Skins.sansBold
-            subPaint.typeface = if (board) Board.mono else Skins.sans
+            val face = if (board) null else Skins.bottom()?.face          // (Terminal, Video store: their own letters)
+            titlePaint.typeface = if (board) Board.mono else face ?: Skins.sansBold
+            subPaint.typeface = if (board) Board.mono else face ?: Skins.sans
             titlePaint.color = if (board) Board.YELLOW else Skins.gridText()
             titlePaint.textSize = h * 0.3f
             subPaint.color = Skins.gridSubText()
@@ -364,6 +400,7 @@ class HintStripView(ctx: Context) : View(ctx), LauncherState.Listener {
     /** Always the normal game hints, even while Settings is open (for the style pictures in Settings). */
     var normal = false
     private val glyphPaint = Ui.paint()
+    private val glyphEdge = Ui.paint(android.graphics.Paint.Style.STROKE)
     private val glyphText = Ui.textPaint(bold = true)
     private val labelPaint = Ui.textPaint(bold = false)
     private val rect = RectF()
@@ -386,13 +423,18 @@ class HintStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         val r = h * 0.24f
         // Departure board: typewriter-style capitals, buttons as flap cells, A in yellow
         val board = onArt && Board.top
-        glyphText.typeface = if (board) Board.mono else sansBold
-        labelPaint.typeface = if (board) Board.mono else sans
-        glyphText.textSize = h * 0.24f
-        labelPaint.textSize = h * if (board) 0.25f else 0.28f
+        // Terminal / Video store: capitals in their own letters, solid keys
+        val look = if (onArt && !board) Skins.topLook() else null
+        val caps = board || look != null
+        val ks = look?.scale ?: 1f
+        glyphText.typeface = if (board) Board.mono else look?.face ?: sansBold
+        labelPaint.typeface = if (board) Board.mono else look?.face ?: sans
+        glyphText.textSize = h * 0.24f * ks
+        labelPaint.textSize = h * (if (board) 0.25f else 0.28f) * ks
         val ink = if (onArt) Skins.hintInk() else null
         labelPaint.color = when {
             board -> Board.DIM
+            look != null -> look.dim
             ink != null -> (ink and 0x00FFFFFF) or (0xD9 shl 24)
             onArt -> 0xCCFFFFFF.toInt()
             else -> Palette.subText()
@@ -403,7 +445,7 @@ class HintStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         val zone = if (normal) LauncherState.Zone.GRID else st.zone
         val dockMove = zone == LauncherState.Zone.DOCK && DockView.current?.keyMoving == true
         val freeHints = if (!normal && !st.optionsOpen) FreeGrid.hints() else null
-        val items = if (freeHints != null) freeHints.let { list -> if (board) list.map { (g, l) -> g to l.uppercase() } else list }
+        val items = if (freeHints != null) freeHints.let { list -> if (caps) list.map { (g, l) -> g to l.uppercase() } else list }
         else if (!normal && Framing.active) listOf(
             "A" to "Save",
             "D-PAD" to "Move",
@@ -411,7 +453,7 @@ class HintStripView(ctx: Context) : View(ctx), LauncherState.Listener {
             "X" to "Whole / fill",
             "SELECT" to "Reset",
             "B" to "Cancel",
-        ).let { list -> if (board) list.map { (g, l) -> g to l.uppercase() } else list }
+        ).let { list -> if (caps) list.map { (g, l) -> g to l.uppercase() } else list }
         else if (st.optionsOpen && !normal) {
             when {
                 st.choosingFor != null -> listOf("A" to "Select", "B" to "Cancel")
@@ -444,7 +486,7 @@ class HintStripView(ctx: Context) : View(ctx), LauncherState.Listener {
             "L2 R2" to if (st.screenButtonShown) "Move grid" else "Dock",
             "SELECT" to "Favorite",
             "START" to "Settings",
-        ).filterNotNull().let { list -> if (board) list.map { (g, l) -> g to l.uppercase() } else list }
+        ).filterNotNull().let { list -> if (caps) list.map { (g, l) -> g to l.uppercase() } else list }
         var space = h * 0.7f
         var gr = r                    // glyph radius
         var lg = h * 0.15f            // gap between glyph and label
@@ -463,16 +505,25 @@ class HintStripView(ctx: Context) : View(ctx), LauncherState.Listener {
             val gw = glyphW(it.first, gr)
             glyphPaint.color = when {
                 board -> Board.CELL
+                look != null -> if (idx == 0) look.hi else look.key
                 idx == 0 -> st.accent
                 ink != null -> (ink and 0x00FFFFFF) or (0x24 shl 24)
                 onArt -> 0x33FFFFFF
                 else -> Palette.card()
             }
             rect.set(x, cy - gr, x + gw, cy + gr)
-            val gRad = if (board) gr * 0.3f else gr
+            val gRad = if (board) gr * 0.3f else if (look != null) gr * 2f * look.round else gr
             c.drawRoundRect(rect, gRad, gRad, glyphPaint)
+            if (look != null && idx != 0 && look.keyEdge != 0) {
+                glyphEdge.color = look.keyEdge
+                glyphEdge.strokeWidth = max(1.5f, gr * 0.1f)
+                val o = glyphEdge.strokeWidth / 2
+                rect.inset(o, o)
+                c.drawRoundRect(rect, gRad, gRad, glyphEdge)
+            }
             glyphText.color = when {
                 board -> if (idx == 0) Board.YELLOW else Board.TEXT
+                look != null -> if (idx == 0) look.onHi else look.ink
                 idx == 0 -> 0xFFFFFFFF.toInt()
                 ink != null -> ink
                 onArt -> 0xFFFFFFFF.toInt()
