@@ -1,22 +1,36 @@
-# Build output
-.gradle/
-build/
-app/build/
-app/release/
-*.apk
-*.aab
+# ---- Never upload these: signing keys and passwords ----
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+keystore.properties
+signing.properties
+.env
 
-# Local machine settings
+# ---- Your PC's own settings (local.properties has your Windows user name) ----
 local.properties
 .idea/
 *.iml
+.vscode/
 .tools/
-.kotlin/
 .DS_Store
 Thumbs.db
 
-# Signing keys and passwords: never upload these
-*.jks
-*.keystore
-keystore.properties
-signing.properties
+# ---- Built apps: GitHub builds its own ----
+*.apk
+*.aab
+*.idsig
+app/release/
+app/debug/
+
+# ---- Build folders and caches: made again on every build ----
+.gradle/
+.kotlin/
+build/
+app/build/
+.cxx/
+.externalNativeBuild/
+captures/
+*.log
+*.hprof
