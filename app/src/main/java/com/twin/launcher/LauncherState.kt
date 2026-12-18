@@ -576,6 +576,7 @@ object LauncherState {
         prefs.edit().putBoolean("bottomMatch", true).putString("bottomStyle", bottomStyle.name).apply()
         hasFileAccess = Library.hasAccess()
         Sgdb.init(appCtx)
+        Ra.init(appCtx)             // RetroAchievements (nothing shows or is asked for until you sign in)
     }
 
     /**
@@ -723,6 +724,7 @@ object LauncherState {
         saveScreens()
         NowPlaying.topCovered()
         Art.screenCovered()         // a game just started: Twin's pictures go (see Art.clearForGame)
+        Ra.dropPictures()           // (achievement badges too)
     }
 
     fun toggleFreeScreen() {

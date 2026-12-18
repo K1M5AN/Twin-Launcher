@@ -90,6 +90,13 @@ object Icons {
         "bt" to listOf(Circle(12f, 12f, 8f), Arc(12f, 12f, 8f, -90f, 180f, pie = true)),
         "battery" to listOf(Box(3f, 7.5f, 19f, 16.5f, 2.5f), Box(19.8f, 10.2f, 21.5f, 13.8f, 0.8f, fill = true), Box(5.5f, 10f, 13f, 14f, 1f, fill = true)),
         "x" to listOf(ln(6f, 6f, 18f, 18f), ln(18f, 6f, 6f, 18f)),
+        // RetroAchievements: a trophy (filled = every achievement of the game unlocked)
+        "trophy" to listOf(shape(6.5f, 4f, 17.5f, 4f, 17.2f, 8.5f, 15.8f, 11.8f, 12f, 14.5f, 8.2f, 11.8f, 6.8f, 8.5f),
+            Arc(6.5f, 7.5f, 3f, 90f, 180f), Arc(17.5f, 7.5f, 3f, -90f, 180f), ln(12f, 14.5f, 12f, 18f),
+            Box(8f, 18f, 16f, 20.5f, 1f, fill = true)),
+        "trophyF" to listOf(solid(6.5f, 4f, 17.5f, 4f, 17.2f, 8.5f, 15.8f, 11.8f, 12f, 14.5f, 8.2f, 11.8f, 6.8f, 8.5f),
+            Arc(6.5f, 7.5f, 3f, 90f, 180f), Arc(17.5f, 7.5f, 3f, -90f, 180f), ln(12f, 14.5f, 12f, 18f),
+            Box(8f, 18f, 16f, 20.5f, 1f, fill = true)),
         // Twin keyboard: the keyboard itself (dock, Settings), and its Shift, caps, Backspace, Enter and hide keys
         "keyboard" to listOf(Box(2.5f, 5.5f, 21.5f, 18.5f, 2.5f),
             Circle(6.5f, 9.5f, 0.9f, fill = true), Circle(10.2f, 9.5f, 0.9f, fill = true), Circle(13.8f, 9.5f, 0.9f, fill = true),

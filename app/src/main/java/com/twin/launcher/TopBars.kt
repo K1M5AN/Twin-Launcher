@@ -36,10 +36,12 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         super.onAttachedToWindow()
         st.addListener(this)
         SysStatus.addListener(statusChanged)
+        Ra.listeners.add(raChanged)
     }
     override fun onDetachedFromWindow() {
         st.removeListener(this)
         SysStatus.removeListener(statusChanged)
+        Ra.listeners.remove(raChanged)
         removeCallbacks(frame)
         super.onDetachedFromWindow()
     }
@@ -47,6 +49,50 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
     // Battery / Wi-Fi / Bluetooth / airplane changed: redraw (and animate while something moves)
     private val statusChanged: () -> Unit = { invalidate() }
     private val frame = Runnable { invalidate() }
+    // RetroAchievements: a game was found, or your progress arrived
+    private val raChanged: () -> Unit = { invalidate() }
+    private val raPaint = Ui.textPaint(bold = true)
+
+    /** The selected game's RetroAchievements: "12/45" and whether all are unlocked; null = nothing to show (signed out, none). */
+    private fun raChip(): Pair<String, Boolean>? {
+        if (!Ra.signedIn || !Ra.showOnTop) return null
+        val g = (st.selectedItem() as? GameItem)?.game ?: return null
+        Ra.want(g)
+        val p = Ra.status(g)?.progress ?: return null
+        if (p.total <= 0) return null
+        return "${p.earned}/${p.total}" to (p.earned >= p.total)
+    }
+
+    /**
+     * The trophy and "12/45" in [paint]'s letters ([paint] has its size and typeface set), the text in [ink] and the trophy
+     * in [cup], in the first of two free stretches of the strip it fits in whole: [aFrom]…[aTo] (next to the clock), else
+     * [bFrom]…[bTo]. At the start of the stretch, or at its end when [aAtEnd] / [bAtEnd]. Nowhere if neither has room: it
+     * never covers anything.
+     */
+    private fun drawRa(c: Canvas, chip: Pair<String, Boolean>, cy: Float, h: Float,
+                       paint: android.graphics.Paint, ink: Int, cup: Int, shadow: Boolean,
+                       aFrom: Float, aTo: Float, aAtEnd: Boolean, bFrom: Float, bTo: Float, bAtEnd: Boolean) {
+        val ts = h * 0.36f
+        val tw = paint.measureText(chip.first)
+        val cw = ts * 1.2f + tw
+        val left = when {
+            aTo - aFrom >= cw -> if (aAtEnd) aTo - cw else aFrom
+            bTo - bFrom >= cw -> if (bAtEnd) bTo - cw else bFrom
+            else -> return
+        }
+        if (shadow) {
+            StatusIcons.shadow(h * 0.06f, h * 0.015f, 0x99000000.toInt())
+            paint.setShadowLayer(h * 0.06f, 0f, h * 0.015f, 0x99000000.toInt())
+        } else paint.clearShadowLayer()
+        StatusIcons.trophy(c, left + ts / 2, cy, ts, cup, chip.second)
+        StatusIcons.noShadow()
+        paint.color = ink
+        Ui.textLeft(c, chip.first, left + ts * 1.2f, cy, paint)
+        paint.clearShadowLayer()
+    }
+
+    /** Only redrawn for a new selection when the trophy shows (signed in): otherwise nothing up here changes. */
+    override fun onSelectionChanged() { if (Ra.signedIn && Ra.showOnTop) invalidate() }
 
     /** Keeps the charging light (a few seconds) and the pops moving, ~30 times a second, only while the strip is on screen. */
     private fun nextFrame() {
@@ -85,15 +131,33 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         val tw = mono.measureText(time)
         Ui.textLeft(c, time, iconsLeft - h * 0.45f - tw, cy, mono)
         val rw = w - side - (iconsLeft - h * 0.45f - tw)
-        val t = st.tab ?: return
-        if (t.id == Tab.ALL && st.onlyAllGames) return     // only one list: no filter name
-        mono.textSize = h * 0.24f
-        mono.color = Board.DIM
-        val count = if (t.items.isEmpty()) "" else "  ${t.items.size}"
-        val label = if (t.isApps || t.isFolder) Board.clean(t.title) + count else "L ◂  " + Board.clean(t.title) + count + "  ▸ R"
-        // Centered, but never over the words on either side
-        val room = 2 * minOf(w / 2 - left, w - side - rw - w / 2) - h * 0.6f
-        if (room > h) Ui.textCentered(c, Ui.ellipsize(label, mono, room), w / 2, cy, mono)
+        val timeLeft = w - side - rw
+        // RetroAchievements (signed in, a game that has them): the trophy and "12/45" left of the time
+        val ra = raChip()
+        var middleLeft = timeLeft                   // where what's in the middle starts and ends (nothing: the free space)
+        var middleRight = left
+        val t = st.tab
+        if (t != null && !(t.id == Tab.ALL && st.onlyAllGames)) {     // (only one list: no filter name)
+            mono.textSize = h * 0.24f
+            mono.color = Board.DIM
+            val count = if (t.items.isEmpty()) "" else "  ${t.items.size}"
+            val label = if (t.isApps || t.isFolder) Board.clean(t.title) + count else "L ◂  " + Board.clean(t.title) + count + "  ▸ R"
+            // Centered, but never over the words on either side
+            val room = 2 * minOf(w / 2 - left, w - side - rw - w / 2) - h * 0.6f
+            if (room > h) {
+                val shown = Ui.ellipsize(label, mono, room)
+                Ui.textCentered(c, shown, w / 2, cy, mono)
+                middleLeft = w / 2 - mono.measureText(shown) / 2
+                middleRight = w / 2 + mono.measureText(shown) / 2
+            }
+        }
+        if (ra != null) {
+            raPaint.typeface = Board.mono
+            raPaint.textSize = h * 0.3f
+            // Just left of the time; no room there: after "DEPARTURES"
+            drawRa(c, ra, cy, h, raPaint, Board.TEXT, Board.YELLOW, false,
+                middleRight + h * 0.4f, timeLeft - h * 0.5f, true, left + h * 0.5f, middleLeft - h * 0.4f, false)
+        }
     }
 
     private val lookPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -117,15 +181,32 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         val bx = w - side - pctW - h * 0.15f - bh * 2.3f
         StatusIcons.battery(c, bx, cy, bh, look.ink, p)
         val iconsLeft = StatusIcons.icons(c, bx - h * 0.3f, cy, h * 0.3f, look.ink)
-        val t = st.tab ?: return
-        if (t.id == Tab.ALL && st.onlyAllGames) return     // only one list: no filter name
-        lookPaint.textSize = h * 0.27f * look.scale
-        lookPaint.color = look.dim
-        val count = if (t.items.isEmpty()) "" else "  ${t.items.size}"
-        val label = look.filter(t.title.uppercase() + count, !(t.isApps || t.isFolder))
-        // Centered, but never over the time or the icons
-        val room = 2 * minOf(w / 2 - left, iconsLeft - w / 2) - h * 0.6f
-        if (room > h) Ui.textCentered(c, Ui.ellipsize(label, lookPaint, room), w / 2, cy, lookPaint)
+        // RetroAchievements (signed in, a game that has them): the trophy and "12/45" after the time
+        val ra = raChip()
+        var middleLeft = iconsLeft                  // where what's in the middle starts and ends (nothing: the free space)
+        var middleRight = left
+        val t = st.tab
+        if (t != null && !(t.id == Tab.ALL && st.onlyAllGames)) {     // (only one list: no filter name)
+            lookPaint.textSize = h * 0.27f * look.scale
+            lookPaint.color = look.dim
+            val count = if (t.items.isEmpty()) "" else "  ${t.items.size}"
+            val label = look.filter(t.title.uppercase() + count, !(t.isApps || t.isFolder))
+            // Centered, but never over the time or the icons
+            val room = 2 * minOf(w / 2 - left, iconsLeft - w / 2) - h * 0.6f
+            if (room > h) {
+                val shown = Ui.ellipsize(label, lookPaint, room)
+                Ui.textCentered(c, shown, w / 2, cy, lookPaint)
+                middleLeft = w / 2 - lookPaint.measureText(shown) / 2
+                middleRight = w / 2 + lookPaint.measureText(shown) / 2
+            }
+        }
+        if (ra != null) {
+            raPaint.typeface = look.face
+            raPaint.textSize = h * 0.3f * look.scale
+            // Just after the time; no room there: left of the icons
+            drawRa(c, ra, cy, h, raPaint, look.ink, look.ink, false,
+                left + h * 0.45f, middleLeft - h * 0.4f, false, middleRight + h * 0.4f, iconsLeft - h * 0.45f, true)
+        }
     }
 
     // As the top screen shows it (a style you're looking at in Settings, too)
@@ -183,10 +264,25 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         p.clearShadowLayer()
         StatusIcons.noShadow()
 
-        val t = st.tab ?: return
+        // RetroAchievements (signed in, a game that has them): the trophy and "12/45" just after the clock (or the button
+        // there); no room there: left of the icons. Drawn last, only where it fits whole (never over the filter or a
+        // button). [start]: where the clock (or the button after it) ends; [middleLeft] … [middleRight]: what's in the middle.
+        val ra = raChip()
+        fun raAt(start: Float, middleLeft: Float, middleRight: Float) {
+            if (ra == null) return
+            raPaint.typeface = smallPaint.typeface
+            raPaint.textSize = h * 0.30f
+            drawRa(c, ra, cy, h, raPaint, fg, fg, onArt && ink == null,
+                start + h * 0.45f, middleLeft - h * 0.4f, false, max(start, middleRight) + h * 0.4f, bx - h * 0.45f, true)
+        }
+        /** (Once the button is drawn this time, or not) */
+        fun afterButton() = if (screenButton && !btn.isEmpty) btn.right else timeEnd
+
+        val t = st.tab ?: run { raAt(timeEnd, bx, timeEnd); return }
         if (t.id == Tab.ALL && st.onlyAllGames) {
             // Favorites is off / empty: "All games" is the only list, so no filter pill
             if (screenButton) drawScreenButton(c, timeEnd + h * 0.45f, bx - h * 0.4f, cy, h) else btn.setEmpty()
+            raAt(afterButton(), bx, timeEnd)
             return
         }
         if (minimal) {
@@ -207,6 +303,7 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
             } else btn.setEmpty()
             Ui.textLeft(c, name, left, cy, namePaint)
             Ui.textLeft(c, count, left + namePaint.measureText(name), cy, countPaint)
+            raAt(afterButton(), left, left + tw)
             return
         }
         // Pill: [L]  ● Game Boy Advance  128  [R]
@@ -247,6 +344,7 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         Ui.textLeft(c, name, x, cy, namePaint)
         x += namePaint.measureText(name)
         Ui.textLeft(c, count, x, cy, countPaint)
+        raAt(afterButton(), left, left + pw)
     }
 
     /**

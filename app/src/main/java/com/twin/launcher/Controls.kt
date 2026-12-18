@@ -40,8 +40,13 @@ object Controls {
         if (Menus.isOpen) return Menus.handleKey(keyCode, first)
         // Changing the Now playing screen: every button belongs to that
         if (NowPlaying.editing) NowPlayingEditView.current?.let { return it.key(keyCode, first) }
-        // Now playing on the bottom screen: any button shows your games (and does nothing else)
-        if (NowPlaying.showing) { if (first) NowPlaying.wake(); return true }
+        // Now playing on the bottom screen: any button shows your games (and does nothing else) – unless your achievements
+        // are open over it (its Achievements widget, tapped): they get the buttons (B / Y close them)
+        if (NowPlaying.showing) {
+            NowPlayingView.current?.achList?.takeIf { it.isOpen }?.let { NowPlaying.activity(); return it.key(keyCode, first) }
+            if (first) NowPlaying.wake()
+            return true
+        }
         NowPlaying.activity()
         if (Picker.isOpen) return Picker.handleKey(keyCode, first)
         // Moving a game's picture on the top screen (or a wallpaper): every button belongs to that

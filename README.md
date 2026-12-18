@@ -1,5 +1,6 @@
 <img width="900" height="600" alt="Untitled-1" src="https://github.com/user-attachments/assets/5241fe66-8ccf-4c16-9a7a-c55176c3e921" />
 
+
 # Twin Launcher — light dual-screen game launcher for the AYN Thor
 
 A small home screen for the Thor's two screens. It plays the ROMs in the folders you add, detects your
@@ -17,6 +18,15 @@ for every tile picture that loads on the bottom screen.
 
 ## What's new
 
+- **1.2.5** – **RetroAchievements**, like Cocoon. Sign in once in **Settings → Achievements** with your username and
+  Web API key (not your password).
+  - **Top screen:** your progress (**12/45**) next to the clock, in the look you use.
+  - **Y on a game:** all its achievements with their badges, and which RetroAchievements game it is.
+  - **Now playing:** a new **Achievements** widget; tap it while you play for all of them on the bottom screen.
+  - Games are found the way your emulator finds them, by the ROM's hash, or else by name.
+  - Signed out, nothing of it shows anywhere but Settings. A game without achievements shows nothing.
+  - The key is kept encrypted, like the SteamGridDB key. See [RetroAchievements](#retroachievements-your-achievements-like-cocoon).
+  - Also fixed: the SteamGridDB key box can no longer freeze on a screen Android doesn't treat as secure.
 - **1.2.4** – Twin keyboard's set-up steps in a new order: 1. Turn it on · 2. Let it open on the bottom screen ·
   3. Make it your main keyboard. The "main keyboard" step works again: Android opens its "Choose keyboard" list only
   for the screen you touched last (the controller goes there too), so Twin now asks from that screen, even when
@@ -275,7 +285,8 @@ the grid moves to the top screen by itself.
 - If the top screen is **already in use** (a game or another app is open there), a new **app** opens on the
   **bottom screen** instead, so it doesn't replace what's on top. Example: play a game on top, then tap YouTube in
   the dock: YouTube opens on the bottom screen and your game keeps running on top.
-- Web pages opened from Twin (Settings → About, Check for updates, the SteamGridDB key page, store search) follow
+- Web pages opened from Twin (Settings → About, Check for updates, the SteamGridDB key page, the RetroAchievements
+  pages, store search) follow
   the same rule: while a game or app is on top, they open on the bottom screen.
 - Games always go to the top screen.
 - Tapping the same app that's already on top just brings it back up there.
@@ -363,7 +374,7 @@ default). Like Cocoon:
     screen uses any more is deleted by itself.
   - **+ Add**: **My picture…** (first in the list: opens your files, so you can pick an image you downloaded; the
     whole picture is put on the screen, up to 3 of them), Icon, Logo, Tall grid (all three can be on it together), Game
-    name, Play timer, Clock, Date, Battery, Text (up to 3). Pick a picture on the screen: **Change picture** takes
+    name, Play timer, Clock, Date, Battery, **Achievements** (signed in to RetroAchievements only, see below), Text (up to 3). Pick a picture on the screen: **Change picture** takes
     another image from your files and keeps its place and size. A picture is saved with the screen it is on (the default,
     or one game's own) and deleted by itself once no screen uses it. Free style: drag anything anywhere (it snaps to the middle); two fingers on it: **pinch** for its
     size (from 0.3× to 3×), **twist** to turn it (it snaps straight when it's near). Pick one: **Normal** (its normal
@@ -390,6 +401,16 @@ default). Like Cocoon:
     smaller / bigger (the background: zoom) · **L2 / R2** turn 15° · **X** normal (background: whole / fill) ·
     **SELECT** + Add · **START** everything in the tool bar (Background, Add, Default, Reset, Done; with a Clock picked, its Style, Font and Transparency first; with anything picked, **Pull up** / **Pull down**) · **Y** done ·
     **B** drops it or closes.
+  - **Achievements** (your [RetroAchievements](#retroachievements-your-achievements-like-cocoon)): the trophy,
+    **12 / 45** (or Mastered / Completed / Beaten), a › and a bar of how far you are, in the look's letters and colors.
+    It shows only while you're signed in, and only for a game that has achievements. Signed out it isn't there at all
+    (and isn't in + Add), and on a game without achievements it shows nothing, even when it's on the screen. In the
+    editor a game without them shows a faded example, so you can put it in place. **Tap it while you play: all your
+    achievements** for the game, on the bottom screen, with their badges (unlocked first, then the locked ones in grey;
+    **A** on one: what to do, the points, when you unlocked it). **B**, **Y** or a tap beside the card goes back to Now
+    playing. It's the only thing on Now playing a tap does something with: a tap anywhere else shows your games, and
+    holding still changes the screen, as before. Left alone for a minute (or the Dim after time, if that's longer), the
+    list closes and Now playing dims. Your progress is asked for again every few minutes while you play.
 - Off: **Settings → Home & system → While you play → Now playing screen**.
 
 ## Add your games (no folder rules)
@@ -558,6 +579,47 @@ again quickly from the small copies).
 
 Images that are NSFW or meant as jokes are filtered out. The pictures are made by the SteamGridDB community.
 
+## RetroAchievements (your achievements, like Cocoon)
+
+Sign in once in **Settings → Achievements** with your [RetroAchievements](https://retroachievements.org) **username**
+and **Web API key**, like in Cocoon. This is not your password. **Get your Web API key** opens retroachievements.org on
+the top screen. Sign in there, open **Settings → Authentication** and copy your Web API key. Then come back and tap
+**Sign in**: a key you just copied fills itself in. Twin checks the name and key with RetroAchievements before it keeps
+them, and the box tells you what was wrong if they don't work.
+
+- **Signed out, nothing shows** anywhere but Settings, and Twin asks RetroAchievements nothing.
+- **Only games that have achievements show them.** Twin finds each game the way your emulator does, by the
+  RetroAchievements hash of the ROM file. That covers:
+  - cartridges, also inside a .zip, including the NES / FDS, SNES, PC Engine, Atari 7800 and Lynx headers and every N64 byte order
+  - Nintendo DS
+  - PlayStation, PS2 and PSP discs (.iso, .bin / .cue)
+  - Sega CD and Saturn discs
+  - arcade games, by file name
+
+  Other files (.chd, .7z, .cso, 3DS, GameCube / Wii, Dreamcast, PC Engine CD, DOS …) are found by their name. A game
+  Twin can't find shows nothing.
+- **Top screen**: the trophy and your progress (**12/45**) next to the clock for the selected game, in the letters
+  and colors of the style you use. The trophy is filled in once you have them all. Turn it off in Settings →
+  Achievements → Progress on the top screen.
+- **Y on a game → RETROACHIEVEMENTS**:
+  - **Achievements** (12 / 45 · 26 %) opens all of them with their badges: unlocked first, then the locked ones with grey
+    badges. **A** on one shows all of it: what to do, the points, and when you unlocked it (in hardcore or not).
+  - **RetroAchievements game** shows which game Twin found (by hash, by name, or your pick). You can pick another one
+    with a similar name, go back to **Find it automatically**, or choose **Not on RetroAchievements** to show nothing
+    for that game. Undo that in Settings → Achievements → Games you picked yourself.
+- **Now playing**: put the **Achievements** widget on the bottom screen while you play (Settings → Achievements → On
+  the Now playing screen, or + Add in the Now playing editor). Tap it for all of them. See
+  [Now playing](#now-playing-while-a-game-plays).
+- You unlock achievements in your emulator (RetroArch …), so sign in to RetroAchievements there too. Twin shows your
+  progress and asks for it again after you play.
+- **Your key is kept like the SteamGridDB key.** It is encrypted with a key in Android's Keystore and never goes into
+  backups or phone-to-phone transfers. It is only ever sent to RetroAchievements' own API over https, never along a
+  redirect. While you type it, it is hidden and kept out of screenshots, and Twin clears it from the clipboard once
+  you're signed in. **Sign out** removes the key and your progress from the phone.
+- Twin downloads the list of games with achievements once a week, for each system you look at. It asks for your
+  progress on a game when you look at it, and keeps it 15 minutes. **Settings → Achievements → Check again** asks
+  again right away.
+
 ## Supported systems & emulators
 
 The first installed emulator in each list is used. Change it for **all games of a system** in **Settings → Emulators**
@@ -624,7 +686,7 @@ Add or change emulators in `Systems.kt`. Each one is a single line.
 - **Folder access** (only when an emulator needs it): your games folder, shared through Android's picker so that
   emulator can open the game. Remove it in **Settings → Emulators → Folder access**.
 - **See installed apps**: to know which emulators you have.
-- **Internet**: only for SteamGridDB box art, when you search or scrape.
+- **Internet**: only for SteamGridDB box art, when you search or scrape, and for RetroAchievements once you sign in.
 - **Display over other apps** (only for Twin keyboard, if you set it up): so the keyboard can show on the bottom
   screen over an app there.
 
@@ -636,7 +698,7 @@ Add or change emulators in `Systems.kt`. Each one is a single line.
 | Left stick | Like the D-pad: one step when pushed, then repeating – **push it further to go faster** |
 | Right stick | Like the D-pad, **fast**: for long lists, Settings and the grid (pads whose L2 / R2 are separate axes; pads whose L2 / R2 are only buttons once the stick has rested a moment; not pads that send L2 / R2 on the right stick's axes) |
 | A | Play / open |
-| **Y** | **Options** for the selected game/app (like Cocoon): Launch · Favorite · Move · Edit layout · Box art, background & logo · Move the top picture · Change name · Emulator · Hide (apps: Open, Favorite, Pin to dock, the other screen, App info). In the card: **B** back / close, **Y** close |
+| **Y** | **Options** for the selected game/app (like Cocoon): Launch · Favorite · Move · Edit layout · **Achievements** (signed in to RetroAchievements, games that have them) · Box art, background & logo · Move the top picture · Change name · Emulator · Hide (apps: Open, Favorite, Pin to dock, the other screen, App info). In the card: **B** back / close, **Y** close |
 | SELECT | Quick favorite on/off |
 | L1 / R1 | Filters: All games ↔ Favorites (when it shows) · in Settings, the Y card, the picture picker and long menus: **a page up / down** |
 | **L2 / R2** | Up to the **dock** (on the icon you were on last). In the dock: **L2** = the app on the left, **R2** = the app on the right (round the ends). **▼** or **B** back to the games |
@@ -654,8 +716,8 @@ Sort (A–Z / System / My order) is in the filter row by touch, or Settings → 
 
 ## Settings (gear in the dock, or START)
 
-Settings opens on 6 group tiles (a colored icon, the name, two lines on what's set, ›) on the look's own background,
-solid. Tap one to open it. Inside a group, the round **‹** / **B** / **Y** returns to the groups. On the group page,
+Settings opens on 7 group tiles (a colored icon, the name, two lines on what's set, ›) on the look's own background,
+solid; the last one, About, takes the whole width. Tap one to open it. Inside a group, the round **‹** / **B** / **Y** returns to the groups. On the group page,
 **‹** / **B** / START closes Settings. Inside a group the settings sit in cards, one per section, each row with its
 icon: on / off settings are **switches**, two to four options are **choices side by side** (Theme Own · Light · Dark ·
 OLED, Game grid size, Pictures in frames Whole · Fill, Sort A–Z · System · My order, Top screen in use Bottom ·
@@ -670,6 +732,7 @@ Android's folder and picture pickers open on the top screen; the bottom screen s
 | **Box art** | SteamGridDB API key · Get a free API key (opens the page) · Scrape missing pictures · Auto-scrape · which of the 4 pictures to scrape · **Pictures of games that are gone** (finds the pictures of games you deleted, moved or renamed and asks before deleting them; only when every games folder can be read) · Delete scraped pictures |
 | **Look & sound** | **Top screen** – every style as a card, two per row (Showcase / Glass card / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard / Terminal / Video store / Card): a picture of its top screen with your selected game, and in the corner the bottom screen that goes with it, with your games (both drawn by the launcher itself, so they look like the real thing), its name and a short note; "✓ In use" marks yours. Move onto one with the D-pad and the top screen shows it for real (the hints say **A Use …**); **A** (or a tap) uses it, **B** goes back to the one you had · **Bottom screen** – cards too, three per row: each look as a picture of the bottom screen with your games, the top screen in use in its corner, "✓ In use" on yours; **A** (or a tap) uses it. **Match top screen** (default: each top style brings its own bottom look – Showcase and Glass card → blurred game art, Departure board → board tiles, Galaxy → planets in space, Underwater → water with a porthole on the selected game, Storybook → plates on a cream page with index-tab filters and a ribbon on the selected game, Treasure map → parchment with the games in sepia, the selected one in color with a red X, ribbon-banner filters, Paper cut-out → paper-mounted cards on a paper sky, the selected one lifted on a coral mount, Secret file → photos on a manila folder with folder-tab filters, the selected one paper-clipped in red, Metro map → colored lines running through each row of games and a yellow line down the selected game's column, Kawaii pastel → tilted stickers on pink polka dots with a heart on the selected one, Postcard → stamps inside an airmail border with a red PLAY postmark on the selected one, Terminal → a list of files a page at a time, the selected one in reverse, square filter boxes, Video store → tapes side by side on one shelf, the selected one pulled up with a yellow edge, red and yellow store signs, Card → stripes) or always one of Blurred game art / Plain / Stripes / System color / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard / Terminal / Terminal windows (little green windows with short DOS names) / Video store / Video store boxes (tape boxes on wooden shelves) – the same style also sits around the Card on the top screen, and every style follows the dark / light theme and the selected game, so both screens match. **Departure board** on the bottom: black, every tile shows its whole picture with nothing drawn over it (a game without box art shows its card with the system and its full name), a yellow frame marks the selected game, the filters are words of letter cells, and the dock icons fill their square cells – no lines anywhere) · **Theme**: Style's own (default: each style as it was designed) · Light · Dark · OLED (black) – every style has all three, made to match it: Galaxy Light is a pale dawn sky, Underwater Light a bright lagoon, Storybook Dark has dark pages with cream text, Treasure map Dark is a night map in gold ink, Paper cut-out Dark a night with a moon, Kawaii Dark deep plum, the Departure board Light has white flap cells, Terminal Light is dark green on pale green paper, Video store Light a pale store (lavender on top, light wood below); OLED makes the backgrounds pure black (least power on the Thor's OLED screens) and keeps each style's colors for the details; Settings, the dock and the plain looks follow it too · Color · **Tile corners** in % (0 % square … 32 % usual … 100 % circle; − / + buttons, or tap for a slider; game tiles, folders and box art) · **Game grid** (Scroll / Pages / Free style (Scroll) / Free style (Pages)) · **File name on the top screen** (on / off) · **Game logo on the top screen** (on: the logo instead of the name, in the styles that show one · off: always the name) · with the Treasure map in use: **Logo on the treasure map** (Inked / Scroll) · with the Metro map in use: **Logo on the metro map** (Sign / Flat) · Sounds |
 | **Home & system** | Two screens (top screen already in use: new apps and pages open on the bottom, or replace the top one) · **Keyboard**: Twin keyboard's 3 steps (Turn on · Let it open on the bottom screen · Make it your main keyboard, ✓ when done) · Where it opens (Bottom screen · With the app) · **While you play**: Now playing screen (on / off) · Dim after 5 s / 10 s / 30 s / 1 min · How dim (10 … 100 %) · Burn-in guard · Change the Now playing screen › (the default; see [Now playing](#now-playing-while-a-game-plays)) · **Choose which apps show** in ••• (every app with its icon: Shown ✓ / Hidden, Show all, Hide all) · Make Twin your home screen · Android settings · Twin app info & permissions |
+| **Achievements** | [RetroAchievements](#retroachievements-your-achievements-like-cocoon): **Sign in** (username & Web API key) · Get your Web API key (opens the page) · signed in: your name, picture and points · Sign out · Progress on the top screen (on / off) · On the Now playing screen (opens its editor: + Add → Achievements) · Check again · Games you picked yourself (Reset) |
 | **About** | Version · **Check for updates** (see [below](#check-for-updates)) · counts, credits |
 
 ## Build the APK
@@ -762,6 +825,9 @@ GitHub's "latest" skips drafts and pre-releases. Sign every APK with the same ke
 | `Logos.kt` | The game's logo in the top-screen styles that show it: fitted, with edges in its own shape (no blur) |
 | `NowPlaying.kt` | Now playing: the bottom screen while a game plays (black, or your layout), its "Playing" button and its editor |
 | `Sgdb.kt` | SteamGridDB: search, covers, automatic scraping |
+| `Ra.kt` | RetroAchievements: signing in, which game a file is, your progress, badges |
+| `RaHash.kt` | A ROM's RetroAchievements hash (the same one your emulator uses) |
+| `RaPages.kt` | RetroAchievements in the options card (your achievements, which game it is) and the sign-in box |
 | `Updates.kt` | Settings → About → Check for updates (asks GitHub only when you tap it) |
 | `TwinKeyboard.kt`, `KeyboardPanel.kt`, `KeyboardView.kt`, `KeyboardKeys.kt` | Twin keyboard: the Android keyboard (sends the keys), its window on the bottom screen, how it's drawn, and its keys (ABC, ?123, PC) |
 | `ArtPickerView.kt` | Art screen: search → 4 boxes → choose a picture |
@@ -786,8 +852,12 @@ It comes with **no warranty**. **Settings → About** shows the licence, the sou
   28 November 2026. Thanks to the NeoStation team.
 - **Box art:** pictures come from [SteamGridDB](https://www.steamgriddb.com) and its community, using your own free API key.
   Twin includes no pictures from it.
+- **Achievements:** from [RetroAchievements](https://retroachievements.org), with your own username and Web API key.
+  `RaHash.kt` is Twin's own code. It follows the hash rules of RetroAchievements'
+  [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT License), so games are found the same way as in your
+  emulator.
 - **Clock fonts:** 24 free fonts from [Google Fonts](https://github.com/google/fonts) (SIL Open Font License 1.1 or
   Apache License 2.0). Each one's licence is in `app/src/main/assets/fonts/licenses`, and `assets/fonts/README.txt` lists them.
-- Twin Launcher is a fan project. It isn't made by or affiliated with AYN or any emulator developer.
+- Twin Launcher is a fan project. It isn't made by or affiliated with AYN, RetroAchievements or any emulator developer.
   All game, system and emulator names belong to their owners.
 

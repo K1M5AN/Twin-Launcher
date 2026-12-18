@@ -5,7 +5,8 @@
     <!-- Read your ROM folders (internal storage + SD card). Asked for on first start. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <!-- Download box art from SteamGridDB (only when you ask, or turn on auto-scrape). -->
+    <!-- Download box art from SteamGridDB (only when you ask, or turn on auto-scrape), and your achievements from
+         RetroAchievements (only once you sign in to it in Settings → Achievements). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Status strip: is Wi-Fi on / connected (no location, no network names) -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

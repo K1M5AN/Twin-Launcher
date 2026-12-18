@@ -27,9 +27,10 @@ import kotlin.math.sin
 /**
  * Now playing: while a game you started runs on the top screen, the bottom screen is black (the default,
  * nothing on it), or shows what you put there: the game's icon, logo and tall grid, its background, the
- * play timer, clock, date, battery, your own text. Touch it: your games, with a "Playing" button to come
- * back; leave them for a while and it comes back by itself. With something on it, it dims after a while,
- * and while dim it moves a little now and then so the screen can't burn in.
+ * play timer, clock, date, battery, your achievements (RetroAchievements: signed in, games that have them), your own
+ * text. Touch it: your games, with a "Playing" button to come back; leave them for a while and it comes back by
+ * itself. A tap on the Achievements: all of them (the only thing on it a tap does something with). With something
+ * on it, it dims after a while, and while dim it moves a little now and then so the screen can't burn in.
  *
  * A default layout for every game (each fills it with its own pictures): Settings → Home & system → While you play.
  * A game can have its own: Y on it → Now playing screen, or hold the screen while it plays; its Default button
@@ -51,12 +52,13 @@ object NowPlaying {
      */
     class Thing(val id: String, val kind: String, var x: Float, var y: Float, var scale: Float = 1f, var text: String = "", var rot: Float = 0f)
 
-    val KINDS = listOf("icon", "logo", "tall", "name", "timer", "clock", "date", "battery", "text", "pic")
+    /** ("ach": your RetroAchievements for the game, see [achShown]; older versions leave it out when they read a layout.) */
+    val KINDS = listOf("icon", "logo", "tall", "name", "timer", "clock", "date", "battery", "ach", "text", "pic")
     /** How many pictures of yours can sit on the screen (each is a file from your files, see [NpPictures]). */
     const val MAX_PICS = 3
     fun label(kind: String) = when (kind) {
         "icon" -> "Icon"; "logo" -> "Logo"; "tall" -> "Tall grid"; "name" -> "Game name"; "timer" -> "Play timer"
-        "clock" -> "Clock"; "date" -> "Date"; "battery" -> "Battery"; "pic" -> "My picture"; else -> "Text"
+        "clock" -> "Clock"; "date" -> "Date"; "battery" -> "Battery"; "ach" -> "Achievements"; "pic" -> "My picture"; else -> "Text"
     }
     /** The sizes older versions had (S M L): their saves still read, and theirs read this one's (the nearest). */
     private val SIZE = floatArrayOf(0.7f, 1f, 1.35f)
@@ -78,6 +80,7 @@ object NowPlaying {
         "date" to listOf(17f to 17f, 83f to 17f, 50f to 95f, 17f to 96f), "battery" to listOf(88f to 5f, 12f to 5f, 88f to 95f),
         "text" to listOf(50f to 95f, 50f to 5f, 17f to 96f, 83f to 96f, 17f to 50f, 83f to 50f),
         "name" to listOf(50f to 69f, 50f to 92f), "timer" to listOf(50f to 81f, 50f to 92f),
+        "ach" to listOf(50f to 92f, 80f to 50f, 20f to 50f, 50f to 8f),
         "pic" to listOf(50f to 45f, 25f to 45f, 75f to 45f, 50f to 20f))
 
     // ---------------------------------------------------------------- settings and the layout
@@ -277,6 +280,14 @@ object NowPlaying {
     /** Looking at your games (the "Playing" button takes you back). */
     var peek = false; private set
     var dim = false; private set
+    /**
+     * Your achievements are open over it (its Achievements widget, tapped): it doesn't dim under them. Left alone for
+     * [ACH_IDLE_S] (or the dim time, if that's longer) they close, and it dims as usual: nothing stays lit for long.
+     */
+    var achievements = false; private set
+    private const val ACH_IDLE_S = 60
+    /** While you play, the Achievements widget asks for your progress again when it's older than this. */
+    private const val ACH_FRESH_MS = 3 * 60_000L
     private var lastAction = 0L
     /** The burn-in guard's shift (screen px) while dim. */
     var dx = 0f; private set
@@ -295,7 +306,10 @@ object NowPlaying {
             checkOnTop(t)
             if (active && !editing) {
                 val idle = t - lastAction > dimAfter * 1000L
-                if (peek && idle) { peek = false; dim = true; movedAt = t; LauncherState.refreshUi() }
+                if (achievements) {
+                    if (t - lastAction > max(dimAfter, ACH_IDLE_S) * 1000L) { achievements = false; dim = true; movedAt = t; LauncherState.refreshUi() }
+                }
+                else if (peek && idle) { peek = false; dim = true; movedAt = t; LauncherState.refreshUi() }
                 else if (!peek && !dim && idle) { dim = true; movedAt = t; LauncherState.refreshUi() }
                 if (dim && burnIn && !layoutFor(game).empty && t - movedAt > SPAN_MOVE_MS) {
                     movedAt = t
@@ -326,7 +340,7 @@ object NowPlaying {
         val was = active
         game = g
         startedAt = SystemClock.elapsedRealtime()
-        peek = false; dim = false; dx = 0f; dy = 0f
+        peek = false; dim = false; achievements = false; dx = 0f; dy = 0f
         lastAction = SystemClock.uptimeMillis()
         gamePkg = if (g != null) LauncherState.lastGamePkg.orEmpty() else ""
         startedWall = System.currentTimeMillis(); checkedTo = 0L; lastCheck = lastAction
@@ -338,7 +352,7 @@ object NowPlaying {
     /** Twin's top screen is back (the game was closed or left). */
     fun ended() {
         if (game == null) return
-        game = null; peek = false; dim = false; gameOnTop = true
+        game = null; peek = false; dim = false; achievements = false; gameOnTop = true
         LauncherState.refreshUi()
     }
 
@@ -387,7 +401,7 @@ object NowPlaying {
         val on = !seenUp || up || downChecks < 2
         if (on == gameOnTop) return
         gameOnTop = on
-        if (on) { peek = false; dim = false; dx = 0f; dy = 0f; lastAction = t }
+        if (on) { peek = false; dim = false; dx = 0f; dy = 0f; lastAction = t } else achievements = false
         LauncherState.refreshUi()
     }
 
@@ -405,7 +419,7 @@ object NowPlaying {
 
     /** Touch (or a button) on it: your games, at full light. */
     fun wake() {
-        peek = true; dim = false; dx = 0f; dy = 0f
+        peek = true; dim = false; achievements = false; dx = 0f; dy = 0f
         lastAction = SystemClock.uptimeMillis()
         LauncherState.refreshUi()
     }
@@ -413,10 +427,29 @@ object NowPlaying {
     /** The "Playing" button: back to it (it dims again after a while). */
     fun backToIt() {
         Menus.sheet?.close(); Menus.host?.close()
-        peek = false; dim = false
+        peek = false; dim = false; achievements = false
         lastAction = SystemClock.uptimeMillis()
         Sounds.ok()
         LauncherState.refreshUi()
+    }
+
+    /** Its Achievements widget, tapped: all your achievements for the game, over it, at full light. */
+    fun openAchievements() {
+        val g = game ?: return
+        if (!showing) return
+        achievements = true; dim = false; dx = 0f; dy = 0f
+        lastAction = SystemClock.uptimeMillis()
+        Ra.want(g, now = true, fresh = 60_000L)       // (the newest, if what's known is older than a minute)
+        Sounds.ok()
+        LauncherState.refreshUi()
+    }
+
+    /** Your achievements closed (B, Y, a tap beside them, or by themselves): back to it, at full light for a while. */
+    fun closeAchievements() {
+        if (!achievements) return
+        achievements = false
+        lastAction = SystemClock.uptimeMillis()
+        NowPlayingView.current?.invalidate()        // (it wasn't drawn under them)
     }
 
     /**
@@ -457,7 +490,7 @@ object NowPlaying {
         editFor = forGame
         preview = show
         L = if (forGame == null) default else (own[forGame.key] ?: default).copy()
-        editing = true; sel = null; carry = false
+        editing = true; sel = null; carry = false; achievements = false
     }
 
     fun closeEditor(ctx: Context) {
@@ -543,6 +576,7 @@ object NowPlaying {
     /** Adds one (pictures and widgets once each, up to 3 texts). Returns a message if it didn't. */
     fun add(kind: String): String? {
         if (kind == "pic") return "Choose \"My picture…\" in the Add list to pick one"
+        if (kind == "ach" && !Ra.signedIn) return "Sign in to RetroAchievements first: Settings → Achievements"
         if (kind != "text") {
             things.firstOrNull { it.kind == kind }?.let { sel = it.id; carry = false; return label(kind) + " is already on it" }
         } else if (things.count { it.kind == "text" } >= 3) return "Up to 3 texts"
@@ -553,6 +587,7 @@ object NowPlaying {
         sel = t.id; carry = false
         val g = preview
         if (kind == "tall" && g != null && tallOf(g) == null) return g.title + " has no tall grid picture yet: its icon shows"
+        if (kind == "ach" && g != null && !hasAchievements(g)) return "Shows only on games with achievements (here: an example)"
         return null
     }
 
@@ -688,8 +723,10 @@ object NowPlaying {
 
     /** Can [t] go further up (in front of more) or down (behind more)? The things are drawn in order, the last one on top. */
     fun canPull(t: Thing, up: Boolean): Boolean {
-        val i = things.indexOf(t)
-        return i >= 0 && if (up) i < things.size - 1 else i > 0
+        // (Only what's on the screen: not the Achievements while you're signed out)
+        val shown = things.filter { shownInEditor(it) }
+        val i = shown.indexOf(t)
+        return i >= 0 && if (up) i < shown.size - 1 else i > 0
     }
 
     /** [box] (the straight box [t] is drawn in) turned the way [t] is, around its spot: the smallest straight box round it. */
@@ -885,10 +922,12 @@ object NowPlaying {
         if (shift) c.translate(dx, dy)
         val shadow = lay.gameBg
         for (t in lay.things) {
+            // Achievements: signed out, or (while you play) a game without them: not there at all (not drawn, not touched)
+            if (t.kind == "ach" && !achShown(g, edit)) continue
             // Turned around its spot (its box, for the editor, is the straight one)
             val turned = t.rot != 0f
             if (turned) { c.save(); c.rotate(t.rot, t.x / 100f * W, t.y / 100f * H) }
-            val box = drawThing(c, t, g, shadow)
+            val box = drawThing(c, t, g, shadow, edit)
             boxes?.put(t.id, RectF(box))
             if (edit && sel == t.id) {
                 outline.pathEffect = if (carry) null else DashPathEffect(floatArrayOf(22f, 14f), 0f)
@@ -915,8 +954,8 @@ object NowPlaying {
     private val bold = Typeface.create("sans-serif", Typeface.BOLD)
     private val regular = Typeface.create("sans-serif", Typeface.NORMAL)
 
-    /** One thing, its middle at its spot. Returns its box. */
-    private fun drawThing(c: Canvas, t: Thing, g: Game, shadow: Boolean): RectF {
+    /** One thing, its middle at its spot ([edit]: in the editor). Returns its box. */
+    private fun drawThing(c: Canvas, t: Thing, g: Game, shadow: Boolean, edit: Boolean): RectF {
         val f = t.scale
         val cx = t.x / 100f * W
         val cy = t.y / 100f * H
@@ -1067,6 +1106,7 @@ object NowPlaying {
                 text(c, label, x0 + bw + 22f * f, cy, 40f * f, ink(), bold, shadow, center = false)
                 box.set(x0, cy - 26f * f, x0 + w, cy + 26f * f)
             }
+            "ach" -> drawAchievements(c, g, cx, cy, f, box, shadow, edit)
             else -> {
                 val s = t.text.ifBlank { " " }
                 val w = text(c, s, cx, cy, 56f * f, ink(), bold, shadow)
@@ -1076,22 +1116,151 @@ object NowPlaying {
         tp.clearShadowLayer()
         return box
     }
+
+    // ---------------------------------------------------------------- the Achievements widget (RetroAchievements)
+
+    /** [g] has achievements you can see: signed in to RetroAchievements, it's found there, and your progress is in. */
+    private fun hasAchievements(g: Game): Boolean = Ra.signedIn && (Ra.status(g)?.progress?.total ?: 0) > 0
+
+    /**
+     * The Achievements widget is there: only signed in to RetroAchievements, and while you play only for a game that has
+     * achievements. In the editor a game without them shows an example, so it can be put in place. Asks RetroAchievements
+     * for what's missing (cheap: it's drawn every second).
+     */
+    private fun achShown(g: Game, edit: Boolean): Boolean {
+        if (!Ra.signedIn) return false
+        if (edit) { Ra.want(g); return true }
+        Ra.want(g, fresh = ACH_FRESH_MS)
+        return hasAchievements(g)
+    }
+
+    /** [t] can be seen (and picked) in the editor: not the Achievements while you're signed out of RetroAchievements. */
+    fun shownInEditor(t: Thing) = t.kind != "ach" || Ra.signedIn
+
+    /**
+     * Is ([x], [y]) on [g]'s Achievements widget, on a screen [w] × [h] px last drawn with [boxes] (see [draw])? Only where
+     * it's on top (a thing drawn over it isn't it). It's the only thing on Now playing a tap does something with.
+     */
+    fun achievementsAt(g: Game, w: Float, h: Float, x: Float, y: Float, boxes: Map<String, RectF>): Boolean {
+        if (dim && dimPct >= 100) return false       // (dimmed to black it can't be seen: a tap there shows your games)
+        val k = min(w / W, h / H)
+        if (k <= 0f) return false
+        var lx = (x - (w / 2 - W * k / 2)) / k
+        var ly = (y - (h / 2 - H * k / 2)) / k
+        if (dim) { lx -= dx; ly -= dy }        // (moved a little by the burn-in guard)
+        val top = layoutFor(g).things.lastOrNull { t -> boxes[t.id]?.let { onThing(t, it, lx, ly) } == true } ?: return false
+        return top.kind == "ach" && hasAchievements(g)        // (and it's still there now)
+    }
+
+    /**
+     * [g]'s screen shows nothing right now: black with nothing on it, or only an Achievements widget that isn't there
+     * (signed out, or a game without achievements; asked about again each time, so it shows once its progress is in).
+     * Then it isn't drawn every second for nothing.
+     */
+    fun showsNothing(g: Game?): Boolean {
+        val lay = layoutFor(g)
+        if (lay.empty) return true
+        if (lay.gameBg || lay.things.any { it.kind != "ach" }) return false
+        return g == null || !achShown(g, edit = false)
+    }
+
+    /**
+     * The Achievements widget, its middle at ([cx], [cy]), [f] its size: the trophy (filled once you have them all),
+     * "12 / 45" and "achievements" (or the award: Mastered …), a › (tap it: all of them), and under it a bar of how far
+     * you are, with the %. In the look's letters and colors, like the play timer. In the editor, for a game without
+     * achievements: an example, faded (while you play it isn't there).
+     */
+    private fun drawAchievements(c: Canvas, g: Game, cx: Float, cy: Float, f: Float, box: RectF, shadow: Boolean, edit: Boolean) {
+        val pr = Ra.status(g)?.progress?.takeIf { it.total > 0 }
+        // (While you play, the progress is there (see [achShown]); if it went in the meantime: nothing, never the example)
+        if (pr == null && !edit) { box.set(cx, cy, cx, cy); return }
+        val example = pr == null                       // (only in the editor)
+        val earned = pr?.earned ?: 12
+        val total = pr?.total ?: 45
+        val pct = (earned * 100 / total).coerceIn(0, 100)
+        val all = pr != null && earned >= total
+        val award = pr?.let { Ra.awardText(it.award) }.orEmpty()
+        val word = award.ifEmpty { "achievements" }
+        val board = LauncherState.boardLook
+        fun width(s: String, size: Float, face: Typeface): Float {
+            tp.typeface = if (board) Board.mono else face; tp.textSize = size
+            return tp.measureText(s)
+        }
+        // Line 1: trophy, count, word, ›   Line 2: the bar, the %
+        val count = "$earned / $total"
+        val iconS = 60f * f
+        val chevS = 34f * f
+        val nw = width(count, 54f * f, bold)
+        val ww = width("  $word", 30f * f, regular)
+        val line1 = iconS + 16f * f + nw + ww + 10f * f + chevS
+        val pctText = "$pct %"
+        val pw = width(pctText, 30f * f, bold)
+        val barH = 14f * f
+        val barW = max(line1 - 18f * f - pw, 220f * f)
+        val line2 = barW + 18f * f + pw
+        val full = max(line1, line2)
+        box.set(cx - full / 2, cy - 64f * f, cx + full / 2, cy + 56f * f)
+        if (example) c.saveLayerAlpha(box.left - 40f * f, box.top - 40f * f, box.right + 40f * f, box.bottom + 40f * f, 110)
+        val y1 = cy - 26f * f
+        var x = cx - line1 / 2
+        val icon = if (all) "trophyF" else "trophy"
+        if (shadow) Icons.draw(c, icon, x + iconS / 2, y1 + 3f * f, iconS, 0x80000000.toInt())
+        Icons.draw(c, icon, x + iconS / 2, y1, iconS, if (board) ink() else LauncherState.accent)
+        x += iconS + 16f * f
+        text(c, count, x, y1, 54f * f, ink(), bold, shadow, center = false)
+        x += nw
+        text(c, "  $word", x, y1 + 6f * f, 30f * f, if (award.isNotEmpty()) LauncherState.accent else sub(), regular, shadow, center = false)
+        x += ww + 10f * f
+        if (shadow) Icons.draw(c, "chev", x + chevS / 2, y1 + 2f * f, chevS, 0x80000000.toInt())
+        Icons.draw(c, "chev", x + chevS / 2, y1, chevS, sub())
+        // How far you are
+        val y2 = cy + 34f * f
+        val bx = cx - line2 / 2
+        val rad = if (board) 2f * f else barH / 2
+        if (shadow) {
+            p.color = 0x55000000
+            c.drawRoundRect(bx, y2 - barH / 2 + 2f * f, bx + barW, y2 + barH / 2 + 2f * f, rad, rad, p)
+        }
+        p.color = (ink() and 0x00FFFFFF) or 0x40000000
+        c.drawRoundRect(bx, y2 - barH / 2, bx + barW, y2 + barH / 2, rad, rad, p)
+        if (pct > 0) {
+            p.color = LauncherState.accent
+            c.drawRoundRect(bx, y2 - barH / 2, bx + max(barW * pct / 100f, barH), y2 + barH / 2, rad, rad, p)
+        }
+        text(c, pctText, bx + barW + 18f * f, y2, 30f * f, sub(), bold, shadow, center = false)
+        if (example) c.restore()
+    }
 }
 
-/** The bottom screen while a game runs up there: black, or what you put on it. Touch: your games. Hold: change it. */
+/**
+ * The bottom screen while a game runs up there: black, or what you put on it. Touch: your games. Hold: change it.
+ * A tap on its Achievements widget: all your achievements for the game ([achList], over it).
+ */
 class NowPlayingView(ctx: Context) : View(ctx), LauncherState.Listener {
     companion object { var current: NowPlayingView? = null; private set }
+    /** Where your achievements show when its Achievements widget is tapped (an options card of its own, over it). */
+    var achList: ItemSheetView? = null
     private val box = RectF()
+    /** Where each thing was drawn last (1240 × 1080 px): what a tap is on. */
+    private val boxes = HashMap<String, RectF>()
     private val main = Handler(Looper.getMainLooper())
     /** A finger is down (a touch shows your games when it lifts). */
     private var touching = false
     /** Still a hold: the finger hasn't moved (a swipe never opens the editor). */
     private var holding = false
+    /** The finger went down on the Achievements widget (lifted there, still: your achievements open). */
+    private var downOnAch = false
     private var downX = 0f
     private var downY = 0f
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
     private val hold = Runnable { holding = false; touching = false; NowPlaying.openEditor(context, NowPlaying.game) }
-    private val tick: () -> Unit = { if (visibility == VISIBLE && !NowPlaying.layoutFor(NowPlaying.game).empty) invalidate() }
+    /** Every second (clock, timer) – not while your achievements cover it: nothing of it shows then, so it isn't drawn for nothing. */
+    private val tick: () -> Unit = {
+        // (Also once more after something went, so it never stays on the screen)
+        if (visibility == VISIBLE && achList?.isOpen != true && (drawn || !NowPlaying.showsNothing(NowPlaying.game))) invalidate()
+    }
+    /** The last frame showed something (not just black). */
+    private var drawn = false
     private val artListener: () -> Unit = { if (visibility == VISIBLE) invalidate() }
     /** Plugged in or out, a new %: at once (not at the next second), if the battery is on it. */
     private val batteryChanged: () -> Unit = { if (visibility == VISIBLE && NowPlaying.showsBattery(NowPlaying.game, edit = false)) invalidate() }
@@ -1122,23 +1291,40 @@ class NowPlayingView(ctx: Context) : View(ctx), LauncherState.Listener {
             // Options or a list left open underneath would still get the buttons: close them
             if (v == VISIBLE) { Menus.sheet?.close(); Menus.host?.close() }
         }
+        // Your achievements (its Achievements widget, tapped): over it while it shows, gone with it
+        achList?.let { list ->
+            val g = NowPlaying.game?.takeIf { NowPlaying.showing && NowPlaying.achievements }
+            if (g != null) { if (!list.isOpen) list.show { RaSheets.nowPlayingPage(context, g) } }
+            else if (list.isOpen) list.close()
+        }
         invalidate()
     }
 
     override fun onDraw(c: Canvas) {
         c.drawColor(0xFF000000.toInt())
         removeCallbacks(frame)
+        drawn = false
         val g = NowPlaying.game ?: return
         if (NowPlaying.layoutFor(g).empty) return
+        if (achList?.isOpen == true) return       // (your achievements cover all of it: nothing is drawn under them)
         box.set(0f, 0f, width.toFloat(), height.toFloat())
-        NowPlaying.draw(c, box, g, edit = false)
+        boxes.clear()
+        NowPlaying.draw(c, box, g, edit = false, boxes = boxes)
+        drawn = boxes.isNotEmpty() || NowPlaying.layoutFor(g).gameBg
         if (NowPlaying.batteryMoving(g, edit = false)) postDelayed(frame, 33)       // ~30 a second, only while it moves
+    }
+
+    /** ([x], [y]) is on the Achievements widget (as it was drawn last). */
+    private fun onAchievements(x: Float, y: Float): Boolean {
+        val g = NowPlaying.game ?: return false
+        return NowPlaying.achievementsAt(g, width.toFloat(), height.toFloat(), x, y, boxes)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touching = true; holding = true; downX = e.x; downY = e.y
+                downOnAch = onAchievements(e.x, e.y)
                 main.removeCallbacks(hold); main.postDelayed(hold, 600)
             }
             MotionEvent.ACTION_MOVE -> if (holding && (abs(e.x - downX) > slop || abs(e.y - downY) > slop)) {
@@ -1146,10 +1332,14 @@ class NowPlayingView(ctx: Context) : View(ctx), LauncherState.Listener {
             }
             MotionEvent.ACTION_UP -> {
                 main.removeCallbacks(hold)
-                if (touching) NowPlaying.wake()
-                touching = false; holding = false
+                if (touching) {
+                    // A tap on the Achievements widget: all your achievements (nothing else on it does anything);
+                    // anywhere else, or a swipe: your games, as always
+                    if (downOnAch && holding && onAchievements(e.x, e.y)) NowPlaying.openAchievements() else NowPlaying.wake()
+                }
+                touching = false; holding = false; downOnAch = false
             }
-            MotionEvent.ACTION_CANCEL -> { touching = false; holding = false; main.removeCallbacks(hold) }
+            MotionEvent.ACTION_CANCEL -> { touching = false; holding = false; downOnAch = false; main.removeCallbacks(hold) }
         }
         return true      // nothing behind it gets touches
     }
@@ -1389,12 +1579,15 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
                     r = chip(c, "clsee", r - 12 * s, ty, ch, "Transparency", null, right = true)
                 }
                 picked(c, NowPlaying.label(thing.kind),
-                    if (thing.kind == "clock") "Drag · pinch: size · twist: turn · START: style, font, transparency"
-                    else "Drag · pinch: size · twist: turn · L R size · L2 R2 turn · X normal", r - 22 * s, ty, s)
+                    when (thing.kind) {
+                        "clock" -> "Drag · pinch: size · twist: turn · START: style, font, transparency"
+                        "ach" -> "Only on games with achievements · tap it while you play: all of them · L R size · L2 R2 turn · X normal"
+                        else -> "Drag · pinch: size · twist: turn · L R size · L2 R2 turn · X normal"
+                    }, r - 22 * s, ty, s)
             }
             else -> {
                 tp.typeface = SheetStyle.face(1); tp.textSize = 27 * s; tp.color = Palette.subText()
-                val msg = if (NowPlaying.empty) "Black, nothing on it. + Add puts pictures and widgets on it."
+                val msg = if (!NowPlaying.gameBg && NowPlaying.things.none { NowPlaying.shownInEditor(it) }) "Black, nothing on it. + Add puts pictures and widgets on it."
                           else "Tap something to change it · drag it, pinch it, twist it"
                 // The controller: START has everything in the tool bar, Y is Done
                 val hints = listOf("START" to "More", "Y" to "Done")
@@ -1571,7 +1764,8 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         val mine = boxes[t.id]?.let { NowPlaying.turnedBounds(t, it) }
         val msg = NowPlaying.moveLayer(t, up) { other ->
             val theirs = boxes[other.id]?.let { NowPlaying.turnedBounds(other, it) }
-            mine == null || theirs == null || RectF.intersects(mine, theirs)
+            // (one that isn't on the screen at all – the Achievements, signed out – never counts)
+            NowPlaying.shownInEditor(other) && (mine == null || theirs == null || RectF.intersects(mine, theirs))
         }
         if (can) Sounds.ok() else Sounds.move()          // (the soft one: it was at the end already)
         if (msg.isNotEmpty()) Notes.show(context, msg)
@@ -1711,7 +1905,8 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
 
     private fun addMenu() {
         Sounds.ok()
-        val list = NowPlaying.KINDS.filter { it != "pic" }.map { k ->
+        // (Achievements: only signed in to RetroAchievements)
+        val list = NowPlaying.KINDS.filter { it != "pic" && (it != "ach" || Ra.signedIn) }.map { k ->
             val on = k != "text" && NowPlaying.things.any { it.kind == k }
             (if (on) "✓  " else "     ") + NowPlaying.label(k) to {
                 NowPlaying.add(k)?.let { msg -> Notes.show(context, msg) }
@@ -1765,7 +1960,7 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
     /** Every button while it's open. */
     fun key(keyCode: Int, first: Boolean): Boolean {
         val np = NowPlaying
-        val list = np.things.map { it.id } + if (np.gameBg) listOf("bg") else emptyList()
+        val list = np.things.filter { np.shownInEditor(it) }.map { it.id } + if (np.gameBg) listOf("bg") else emptyList()
         val t = np.things.firstOrNull { it.id == np.sel }
         val dir = when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> -1 to 0

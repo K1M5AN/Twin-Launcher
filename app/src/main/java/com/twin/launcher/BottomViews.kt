@@ -565,7 +565,7 @@ class BottomBarView(ctx: Context) : TouchCanvasView(ctx) {
 
 /**
  * Settings (covers the bottom screen while open), organized in groups:
- *   main page: 6 group tiles  →  tap one to open it  →  ‹ Back returns to the groups.
+ *   main page: 7 group tiles (the last one the whole width)  →  tap one to open it  →  ‹ Back returns to the groups.
  * Also the "What's in this folder?" picker after you add a folder.
  */
 class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
@@ -576,6 +576,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         ART("Box art", 0xFFFF7849.toInt(), "image"),
         LOOK("Look & sound", 0xFF4CC46A.toInt(), "theme"),
         HOME("Home & system", 0xFF546E7A.toInt(), "home"),
+        ACHIEVEMENTS("Achievements", 0xFF12A59A.toInt(), "trophy"),
         ABOUT("About", 0xFFF0B429.toInt(), "info"),
     }
 
@@ -984,8 +985,16 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
     /** The list on the screen drew without an icon or picture that was still being made. */
     private var listMissed = false
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); Art.listeners.add(artWatch) }
-    override fun onDetachedFromWindow() { Art.listeners.remove(artWatch); super.onDetachedFromWindow() }
+    /**
+     * RetroAchievements: signed in, your points or your picture came in (the Achievements page and its tile), or the
+     * selected game's progress (the style pictures show the top screen's trophy: they're checked again).
+     */
+    private val raWatch: () -> Unit = {
+        if (st.optionsOpen && (group == null || group == Group.ACHIEVEMENTS || styleList != null)) invalidate()
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); Art.listeners.add(artWatch); Ra.listeners.add(raWatch) }
+    override fun onDetachedFromWindow() { Art.listeners.remove(artWatch); Ra.listeners.remove(raWatch); super.onDetachedFromWindow() }
 
     /** The ring moved onto a style card: show that style on the top screen (elsewhere: the one in use). */
     override fun focusMoved(id: String?) {
@@ -1309,6 +1318,13 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             (if (st.bottomStyle == LauncherState.BottomStyle.MATCH) "bottom matches" else st.bottomStyle.label.lowercase()) + " · " + st.accentName +
             " · " + st.gridStyle.short + " · sounds " + if (st.soundOn) "on" else "off"
         Group.HOME -> "Two screens, default home app, Android settings"
+        // (Words joined by no-break spaces stay together when the two lines wrap: "sign in", "1234 points" …)
+        Group.ACHIEVEMENTS -> when {
+            Ra.signedIn && Ra.keyRejected -> "Web API key not accepted · sign\u00A0in\u00A0again"
+            Ra.signedIn -> "Signed\u00A0in as " + Ra.user + (Ra.profile?.let { " · ${it.points}\u00A0points" } ?: "")
+            Ra.needsKeyAgain -> "Sign\u00A0in\u00A0again to RetroAchievements"
+            else -> "Sign\u00A0in to RetroAchievements"
+        }
         Group.ABOUT -> "Twin Launcher " + appVersion() + if (Updates.state == Updates.State.NEWER) " · ${Updates.latest} is out" else ""
     }
 
@@ -1320,7 +1336,8 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         val top = 156 * s
         val gap = 26 * s
         val cols = 2
-        val rowsN = (Group.entries.size + cols - 1) / cols
+        val n = Group.entries.size
+        val rowsN = (n + cols - 1) / cols
         val cw = (w - 2 * padX - gap) / cols
         val footH = 80 * s
         val ch = min(232 * s, (h - top - footH - gap * (rowsN - 1)) / rowsN)
@@ -1328,7 +1345,9 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         for ((i, g) in Group.entries.withIndex()) {
             val x = padX + (i % cols) * (cw + gap)
             val y = top + (i / cols) * (ch + gap)
-            rect.set(x, y, x + cw, y + ch)
+            // The last one on a row of its own takes the whole width
+            val wide = i == n - 1 && n % cols == 1
+            rect.set(x, y, if (wide) w - padX else x + cw, y + ch)
             val id = "group:${g.name}"
             SheetStyle.card(c, rect, rad, p, if (id == pressed) Palette.cardPressed() else Palette.card())
             button(id, rect, radius = SheetStyle.radius(rad)) { open(g) }
@@ -1344,7 +1363,8 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             text.textSize = 39 * s
             small.typeface = SheetStyle.face(0)
             small.textSize = 26 * s
-            small.color = if (g == Group.ART && !Sgdb.hasKey || g == Group.GAMES && !st.hasFileAccess) red else Palette.subText()
+            small.color = if (g == Group.ART && !Sgdb.hasKey || g == Group.GAMES && !st.hasFileAccess ||
+                g == Group.ACHIEVEMENTS && (Ra.signedIn && Ra.keyRejected || Ra.needsKeyAgain)) red else Palette.subText()
             val lines = Ui.wrap(summary(g), small, maxW, 2)
             val lh = 26 * s * 1.3f
             val blockH = 43 * s + 10 * s + lines.size * lh
@@ -1430,6 +1450,8 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         val iconOf: (() -> android.graphics.Bitmap?)? = null,
         /** Draw the icon faded (an app that's hidden). */
         val faded: Boolean = false,
+        /** The picture in the icon's shape (your RetroAchievements picture), not as it is. */
+        val round: Boolean = false,
         /** The icon in front (Icons), a line under the label, red (deletes something). */
         val ic: String? = null, val desc: String? = null, val red: Boolean = false,
         /** An on / off switch: its state (the action flips it). */
@@ -1525,7 +1547,15 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                 if (bmp != null) {
                     val ir = RectF(lx, cy - icS / 2, lx + icS, cy + icS / 2)
                     iconPaint.alpha = if (r.faded) 90 else 255
-                    c.drawBitmap(bmp, null, ir, iconPaint)
+                    if (r.round) {
+                        c.save()
+                        clipPath.reset()
+                        if (SheetStyle.kawaii) clipPath.addCircle(ir.centerX(), cy, icS / 2, android.graphics.Path.Direction.CW)
+                        else { val rr = SheetStyle.radius(20 * s); clipPath.addRoundRect(ir, rr, rr, android.graphics.Path.Direction.CW) }
+                        c.clipPath(clipPath)
+                        c.drawBitmap(bmp, null, ir, iconPaint)
+                        c.restore()
+                    } else c.drawBitmap(bmp, null, ir, iconPaint)
                 }
                 lx += icS + 24 * s
             }
@@ -2003,6 +2033,71 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                 row(RowSpec("appinfo", "Twin app info & permissions", "›", ic = "info") { Launch.ownAppInfo(context) })
             }
 
+            // RetroAchievements: signed out, this is the only place Twin shows anything of it
+            Group.ACHIEVEMENTS -> {
+                Ra.refreshProfile()
+                section("RETROACHIEVEMENTS")
+                if (!Ra.signedIn) {
+                    row(RowSpec("achsign", if (Ra.needsKeyAgain) "Sign in again" else "Sign in", "  ›", ic = "key",
+                        desc = if (Ra.needsKeyAgain) "Your Web API key wasn't kept (a restore, or this phone couldn't store it)"
+                        else "Your username and Web API key – not your password") {
+                        RaSheets.signInDialog(context) { invalidate() }
+                    })
+                    row(RowSpec("achget", "Get your Web API key", "retroachievements.org  ›", st.accent, ic = "info",
+                        desc = "There: Settings → Authentication") {
+                        Sounds.ok()
+                        Launch.openUrl(context, Ra.KEY_PAGE)
+                        Notes.show(context, "Sign in there, copy your Web API key, then come back and tap Sign in (it fills itself in)", long = true)
+                    })
+                    section("ONCE YOU'RE SIGNED IN")
+                    row(RowSpec("achwhat", "Your achievements on each game", ic = "trophy", desc = "Y on a game · only games that have achievements"))
+                    row(RowSpec("achtopinfo", "Your progress on the top screen", ic = "top", desc = "Next to the clock, for the selected game"))
+                } else {
+                    val prof = Ra.profile
+                    val pic = Ra.avatar()
+                    val bad = Ra.keyRejected
+                    row(RowSpec("achme", Ra.user, if (bad) "Sign in again  ›" else "Signed in ✓", if (bad) red else st.accent,
+                        iconOf = pic?.let { b -> { b } }, round = true, ic = "trophy",
+                        desc = if (bad) "RetroAchievements didn't accept your Web API key"
+                        else prof?.let { "${it.points} points" + if (it.softPoints > 0) " · ${it.softPoints} softcore" else "" } ?: "RetroAchievements",
+                        action = if (bad) ({ RaSheets.signInDialog(context) { invalidate() } }) else null))
+                    row(RowSpec("achout", "Sign out", ic = "x", red = true, desc = "Your achievements stay on retroachievements.org") {
+                        // (Dark or light like the sign-in box)
+                        android.app.AlertDialog.Builder(context, if (st.darkUi) android.R.style.Theme_DeviceDefault_Dialog_Alert
+                            else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                            .setMessage("Sign out of RetroAchievements? To sign in again you'll need your Web API key.")
+                            .setPositiveButton("Sign out") { _, _ -> Ra.signOut(); Sounds.ok(); invalidate() }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    })
+                    section("SHOW")
+                    row(RowSpec("achtop", "Progress on the top screen", ic = "top", desc = "Trophy and achievements next to the clock",
+                        sw = Ra.showOnTop) {
+                        Ra.showOnTop = !Ra.showOnTop; Sounds.ok(); invalidate()
+                    })
+                    row(RowSpec("achwhere", "All achievements of a game", ic = "trophy", desc = "Y on the game → Achievements"))
+                    // The Now playing screen's Achievements widget (two screens only, like Now playing itself)
+                    if (context is BottomActivity) {
+                        row(RowSpec("achnp", "On the Now playing screen", "Change  ›", ic = "play",
+                            desc = "+ Add → Achievements · tap it while you play: all of them") {
+                            NowPlaying.openEditor(context, null)
+                        })
+                    }
+                    section("GAMES")
+                    row(RowSpec("achref", "Check again", "Refresh", st.accent, ic = "refresh", desc = "Game lists, your progress and points") {
+                        Ra.refresh(); Sounds.ok(); toast("Asking RetroAchievements again")
+                    })
+                    if (Ra.choiceCount > 0) {
+                        row(RowSpec("achpick", "Games you picked yourself: ${Ra.choiceCount}", "Reset", st.accent, ic = "swap",
+                            desc = "Twin finds them again (also the ones set to none)") {
+                            Ra.forgetChoices(); Sounds.ok(); toast("Twin finds those games again")
+                        })
+                    }
+                    row(RowSpec("achhow", "Unlocking achievements", ic = "info",
+                        desc = "Happens in your emulator: sign in to RetroAchievements there too"))
+                }
+            }
+
             Group.ABOUT -> {
                 section("TWIN LAUNCHER")
                 row(RowSpec("ver", "Version", appVersion(), ic = "info"))
@@ -2015,6 +2110,8 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                 row(RowSpec("cr1", "Box art, backgrounds & logos", "SteamGridDB community", ic = "image"))
                 row(RowSpec("cr3", "Emulator list", "NeoStation (GPL-3.0)  ›", ic = "pad",
                     desc = "© 2025-2026 Miguel Soto · launch details only") { Launch.openUrl(context, NEOSTATION_URL) })
+                row(RowSpec("cr4", "Achievements", "RetroAchievements.org", ic = "trophy",
+                    desc = "Games found by the same hash as rcheevos (MIT)"))
                 row(RowSpec("cr2", "Made for the AYN Thor", "dual screen", ic = "heart"))
                 // The licence's notices (GPL v3, section 5 d): copyright, no warranty, where to read it, the source
                 section("LICENSE")

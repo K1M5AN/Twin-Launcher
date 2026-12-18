@@ -17,7 +17,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Keeps small secrets (the SteamGridDB API key) encrypted on the device.
+ * Keeps small secrets (the SteamGridDB API key, the RetroAchievements Web API key) encrypted on the device.
  *
  *  - The AES key lives in the Android Keystore: other apps can't read it, it can't be copied out of the
  *    phone (on most phones it sits in secure hardware), and it is never part of a backup.

@@ -139,12 +139,22 @@ class SheetRow(
     val on: Boolean? = null,
     /** Choices side by side (Background | Box art): the one in use, and what picking one does. */
     val seg: List<String>? = null, val segAt: Int = 0, val onSeg: ((Int) -> Unit)? = null,
+    /** A line under the label (an achievement's description). */
+    val desc: String? = null,
+    /** A picture in the icon's place (an achievement's badge), asked for only while the row is on screen; null: the icon. */
+    val pic: (() -> android.graphics.Bitmap?)? = null,
+    /** The value's color (null: the usual grey). */
+    val valueColor: Int? = null,
     /** True: the options stay open after it (default for switches and choices). */
     stay: Boolean? = null,
     val action: (() -> Unit)? = null,
 ) { val stay: Boolean = stay ?: (on != null || seg != null) }
 
-class SheetSection(val title: String?, val rows: List<SheetRow>)
+/**
+ * [key]: its rows' own names for the D-pad ("key:0", "key:1" …) – for a group that can turn up while the options are
+ * open (RetroAchievements), so the rows after it keep theirs and the ring stays where it was.
+ */
+class SheetSection(val title: String?, val rows: List<SheetRow>, val key: String? = null)
 
 class SheetPage(
     val title: String, val kind: String,
@@ -169,6 +179,8 @@ class ItemSheetView(ctx: Context) : TouchCanvasView(ctx) {
     private val card = RectF()
     private val r2 = RectF()
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clip = android.graphics.Path()
+    private val picPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
@@ -186,10 +198,14 @@ class ItemSheetView(ctx: Context) : TouchCanvasView(ctx) {
         invalidate()
     }
 
+    /** Called each time it closes (Now playing's achievements list: back to Now playing). The options card has none. */
+    var onClosed: (() -> Unit)? = null
+
     fun close() {
         visibility = GONE
         build = null
         sub = null
+        onClosed?.invoke()
     }
 
     /** A page inside (the emulator list): B comes back. */
@@ -201,8 +217,10 @@ class ItemSheetView(ctx: Context) : TouchCanvasView(ctx) {
     fun switchSub(page: () -> SheetPage?) { if (sub == null) { openSub(page); return }; sub = page; scrollY = 0f; ringOn(null); invalidate() }
 
     private val artListener: () -> Unit = { if (isOpen) invalidate() }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); Art.listeners.add(artListener) }
-    override fun onDetachedFromWindow() { Art.listeners.remove(artListener); super.onDetachedFromWindow() }
+    /** Achievements came in (or a badge): shown if the options are open. */
+    private val raListener: () -> Unit = { if (isOpen) invalidate() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); Art.listeners.add(artListener); Ra.listeners.add(raListener) }
+    override fun onDetachedFromWindow() { Art.listeners.remove(artListener); Ra.listeners.remove(raListener); super.onDetachedFromWindow() }
     val inSub get() = sub != null
 
     /** Every button while it's open. B / Back: back from a page inside, else close; Y closes. */
@@ -366,8 +384,8 @@ class ItemSheetView(ctx: Context) : TouchCanvasView(ctx) {
                 c.drawRect(left + 18 * s, ry + 12 * s, right - 18 * s, ry + 14 * s, p)
                 ry += 26 * s
             }
-            for (row in sec.rows) {
-                drawRow(c, row, "r:${n++}", left, ry, right, rowH, s)
+            for ((j, row) in sec.rows.withIndex()) {
+                drawRow(c, row, sec.key?.let { "$it:$j" } ?: "r:${n++}", left, ry, right, rowH, s)
                 ry += rowH
             }
         }
@@ -396,8 +414,20 @@ class ItemSheetView(ctx: Context) : TouchCanvasView(ctx) {
         if (!off) {
             p.color = if (row.red) SheetStyle.tint(red, 0.14f) else SheetStyle.soft()
             val ir = SheetStyle.radius(20 * s)
-            if (SheetStyle.kawaii) c.drawCircle(r2.centerX(), r2.centerY(), icS / 2, p) else c.drawRoundRect(r2, ir, ir, p)
-            Icons.draw(c, row.icon, r2.centerX(), r2.centerY(), 38 * s, if (row.red) red else SheetStyle.ink())
+            val bmp = row.pic?.invoke()
+            if (bmp != null) {
+                // A picture in the icon's place, in the icon's shape
+                c.save()
+                clip.reset()
+                if (SheetStyle.kawaii) clip.addCircle(r2.centerX(), r2.centerY(), icS / 2, android.graphics.Path.Direction.CW)
+                else clip.addRoundRect(r2, ir, ir, android.graphics.Path.Direction.CW)
+                c.clipPath(clip)
+                c.drawBitmap(bmp, null, r2, picPaint)
+                c.restore()
+            } else {
+                if (SheetStyle.kawaii) c.drawCircle(r2.centerX(), r2.centerY(), icS / 2, p) else c.drawRoundRect(r2, ir, ir, p)
+                Icons.draw(c, row.icon, r2.centerX(), r2.centerY(), 38 * s, if (row.red) red else SheetStyle.ink())
+            }
         }
         val lx = r2.right + 24 * s
         var r = rect.right - 20 * s
@@ -411,7 +441,7 @@ class ItemSheetView(ctx: Context) : TouchCanvasView(ctx) {
                     small.textSize = 30 * s
                     val shown = Ui.ellipsize(v, small, (rect.width()) * 0.4f)
                     val vw = small.measureText(shown)
-                    if (!off) { small.color = Palette.subText(); Ui.textLeft(c, shown, r - vw, cy, small) }
+                    if (!off) { small.color = row.valueColor ?: Palette.subText(); Ui.textLeft(c, shown, r - vw, cy, small) }
                     r -= vw + 20 * s
                 }
             }
@@ -420,7 +450,18 @@ class ItemSheetView(ctx: Context) : TouchCanvasView(ctx) {
         text.typeface = SheetStyle.face(1)
         text.textSize = 35 * s
         text.color = if (row.red) red else Palette.text()
-        Ui.textLeft(c, Ui.ellipsize(SheetStyle.label(row.label), text, max(10f, r - lx)), lx, cy, text)
+        val lw = max(10f, r - lx)
+        if (row.desc.isNullOrEmpty()) {
+            Ui.textLeft(c, Ui.ellipsize(SheetStyle.label(row.label), text, lw), lx, cy, text)
+        } else {
+            // Two lines: the label, and the line under it
+            text.textSize = 33 * s
+            Ui.textLeft(c, Ui.ellipsize(SheetStyle.label(row.label), text, lw), lx, cy - 17 * s, text)
+            small.typeface = SheetStyle.face(0)
+            small.textSize = 25 * s
+            small.color = Palette.subText()
+            Ui.textLeft(c, Ui.ellipsize(row.desc, small, lw), lx, cy + 21 * s, small)
+        }
     }
 
     /** Two or three choices side by side, ending at [right]; each one is a button. Returns their left edge. */
@@ -522,6 +563,8 @@ object ItemSheets {
                 val g = item.game
                 move?.let { quick += SheetQuick("move", "Move", action = it) }
                 edit?.let { quick += SheetQuick("grid", "Edit layout", action = it) }
+                // Your achievements: only signed in to RetroAchievements, and only for a game that has them
+                RaSheets.section(ctx, item)?.let { secs += it }
                 secs += SheetSection("PICTURES", listOf(
                     SheetRow("image", "Box art, background & logo", nav = true) { Picker.open(ctx, g) },
                     SheetRow("frame", "Move the top picture", nav = true) { Framing.start(g) },

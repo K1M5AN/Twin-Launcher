@@ -263,6 +263,37 @@ object StatusIcons {
         return if (x == right) right else x + gap
     }
 
+    /**
+     * RetroAchievements' trophy (the clock strip), [s] tall, centered on ([cx], [cy]); filled when [full] (every
+     * achievement of the game unlocked). Same shape as [Icons]' "trophy", with this strip's shadow.
+     */
+    fun trophy(c: Canvas, cx: Float, cy: Float, s: Float, color: Int, full: Boolean) {
+        val k = s / 24f
+        fun x(v: Float) = cx + (v - 12f) * k
+        fun y(v: Float) = cy + (v - 12f) * k
+        line.color = color
+        fill.color = color
+        line.strokeWidth = 2.2f * k
+        path.reset()
+        path.moveTo(x(6.5f), y(4f))
+        path.lineTo(x(17.5f), y(4f))
+        path.lineTo(x(17.2f), y(8.5f))
+        path.lineTo(x(15.8f), y(11.8f))
+        path.lineTo(x(12f), y(14.5f))
+        path.lineTo(x(8.2f), y(11.8f))
+        path.lineTo(x(6.8f), y(8.5f))
+        path.close()
+        if (full) c.drawPath(path, fill)
+        c.drawPath(path, line)
+        r.set(x(3.5f), y(4.5f), x(9.5f), y(10.5f))
+        c.drawArc(r, 90f, 180f, false, line)
+        r.set(x(14.5f), y(4.5f), x(20.5f), y(10.5f))
+        c.drawArc(r, -90f, 180f, false, line)
+        c.drawLine(x(12f), y(14.5f), x(12f), y(18f), line)
+        r.set(x(8f), y(18f), x(16f), y(20.5f))
+        c.drawRoundRect(r, k, k, fill)
+    }
+
     private inline fun scaled(c: Canvas, px: Float, py: Float, k: Float, draw: () -> Unit) {
         if (k == 1f) { draw(); return }
         c.save(); c.scale(k, k, px, py); draw(); c.restore()

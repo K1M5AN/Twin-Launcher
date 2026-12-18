@@ -180,9 +180,11 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
 
     override fun onStart() {
         super.onStart()
+        val played = st.topBusy  // a game or app was up here
         st.onTopShown()
         st.onTopHome()
         PlayTime.topBack()      // back from a game: add its play time
+        Ra.topBack(played)      // … and your achievements are asked for again
     }
 
     /** Home pressed while the launcher is already showing: leave ••• Apps, back to your games. */
@@ -196,6 +198,7 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
         super.onTrimMemory(level)
         Art.trim(level)
         NpPictures.trim(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) Ra.dropPictures()
     }
 
     override fun onStop() {

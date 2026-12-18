@@ -737,7 +737,8 @@ object Picker {
             true
         }
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        if (password) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)   // no screenshots / screen recording of it
+        // No screenshots / screen recording of it (only on a secure screen: elsewhere Android makes the box untouchable)
+        if (password && Ui.secureScreen(ctx)) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.show()
         if (password) {
             var shown = false

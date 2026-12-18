@@ -107,7 +107,12 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
             addView(picker, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(sheet, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))      // Y: a game's or app's options
             // While a game plays up there: Now playing, and changing it (list menus show over both)
-            addView(NowPlayingView(this@BottomActivity), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            // Its Achievements widget, tapped: your achievements over it, as an options card of their own (B / Y / a tap
+            // beside it: back to Now playing)
+            val npAchievements = ItemSheetView(this@BottomActivity).apply { onClosed = { NowPlaying.closeAchievements() } }
+            addView(NowPlayingView(this@BottomActivity).apply { achList = npAchievements },
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(npAchievements, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(NowPlayingEditView(this@BottomActivity), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(menu, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             // Moving a game's picture: a touch pad over everything (hidden the rest of the time)

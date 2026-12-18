@@ -25,8 +25,8 @@ android {
         applicationId = "com.twin.launcher"
         minSdk = 30          // Android 11+ (the Thor runs Android 13)
         targetSdk = 36
-        versionCode = 122
-        versionName = "1.2.4"
+        versionCode = 123
+        versionName = "1.2.5"
     }
 
     signingConfigs {

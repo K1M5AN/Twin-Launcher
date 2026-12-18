@@ -44,11 +44,22 @@ class StylePreviews(ctx: Context) {
     fun bottom(t: TopStyle): Bitmap? = bottoms[t]
     fun has(t: TopStyle) = tops.containsKey(t)
 
+    /**
+     * What the clock strip's RetroAchievements trophy shows for the selected game ("" = none: signed out, turned off, no
+     * achievements): the pictures show it too, so they're made again when it changes.
+     */
+    private fun trophy(): String {
+        if (!Ra.signedIn || !Ra.showOnTop) return ""
+        val g = (LauncherState.selectedItem() as? GameItem)?.game ?: return ""
+        return Ra.status(g)?.progress?.takeIf { it.total > 0 }?.let { "${it.earned}/${it.total}" } ?: ""
+    }
+
     /** Forget the pictures if what they show has changed (another game selected, other settings …). */
     fun check(tw: Int, bw: Int) {
         val st = LauncherState
         val k = listOf(st.selectedItem()?.key, tw, bw, st.theme, st.accent, st.cornerPct, st.bottomStyle,
-            st.tab?.id, st.visible.size, st.onlyAllGames, st.gridSize, Art.epoch, Art.gameRev, topW, topH, st.gridStyle, FreeGrid.rev, st.squarePics, st.namesRev).joinToString("|")
+            st.tab?.id, st.visible.size, st.onlyAllGames, st.gridSize, Art.epoch, Art.gameRev, topW, topH, st.gridStyle, FreeGrid.rev, st.squarePics, st.namesRev,
+            trophy()).joinToString("|")
         if (k != key) {
             key = k
             tops.clear(); bottoms.clear(); waiting.clear()
@@ -59,7 +70,8 @@ class StylePreviews(ctx: Context) {
     fun checkLooks(bw: Int, nw: Int) {
         val st = LauncherState
         val k = listOf(st.selectedItem()?.key, bw, nw, st.theme, st.accent, st.cornerPct, st.topStyle,
-            st.tab?.id, st.visible.size, st.onlyAllGames, st.gridSize, Art.epoch, Art.gameRev, topW, topH, st.gridStyle, FreeGrid.rev, st.squarePics, st.namesRev).joinToString("|")
+            st.tab?.id, st.visible.size, st.onlyAllGames, st.gridSize, Art.epoch, Art.gameRev, topW, topH, st.gridStyle, FreeGrid.rev, st.squarePics, st.namesRev,
+            trophy()).joinToString("|")
         if (k != lookKey) {
             lookKey = k
             looks.clear(); waitingLooks.clear(); now = null; nowWaiting = false

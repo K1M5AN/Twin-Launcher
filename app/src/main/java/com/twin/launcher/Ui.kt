@@ -64,6 +64,15 @@ object Ui {
     fun paint(style: Paint.Style = Paint.Style.FILL) =
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.style = style }
 
+    /**
+     * The screen [ctx] shows on is a secure one, so a window there can be kept out of screenshots (FLAG_SECURE). On a
+     * screen that isn't, Android shows such a window black and ignores every touch and button on it: it can't even be
+     * closed. Not known: false (better a box that works).
+     */
+    fun secureScreen(ctx: Context): Boolean = try {
+        (ctx.display.flags and android.view.Display.FLAG_SECURE) != 0
+    } catch (_: Exception) { false }        // (a context with no screen of its own)
+
     fun textPaint(bold: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
     }
