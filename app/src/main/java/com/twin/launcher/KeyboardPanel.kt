@@ -41,9 +41,11 @@ object KeyboardPanel {
     private var sent = ""
     private var echo = ""
     private var flashAt: Triple<Int, Int, Int>? = null
+    /** Copy, Paste or Cut just tapped (its index in [KbLayout.EDITS]; -1 none): it lights up a moment, like a key. */
+    private var flashEdit = -1
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
-    private val flashRun = Runnable { flashAt = null; redraw() }
+    private val flashRun = Runnable { flashAt = null; flashEdit = -1; redraw() }
     /** A text box let go of the keyboard: it goes, unless another one takes it right away (no flicker). */
     private val closeRun = Runnable { if (mode == Mode.TEXT) close() }
 
@@ -130,7 +132,7 @@ object KeyboardPanel {
         if (visible) changed()
     }
 
-    /** The hide key, SELECT, or the dock button again. */
+    /** Close (top line), SELECT, or the dock button again. */
     fun hide() {
         if (!visible) return
         if (mode == Mode.TEXT) TwinKeyboard.current?.let { try { it.requestHideSelf(0) } catch (_: Throwable) { } }
@@ -142,6 +144,7 @@ object KeyboardPanel {
         sent = ""
         echo = ""
         flashAt = null
+        flashEdit = -1
         held.clear()
         stickKey = 0
     }
@@ -155,6 +158,7 @@ object KeyboardPanel {
         sent = ""
         echo = ""
         flashAt = null
+        flashEdit = -1
         changed()
     }
 
@@ -216,6 +220,21 @@ object KeyboardPanel {
         changed()
     }
 
+    /**
+     * Copy, Paste or Cut touched on the top line ([i]: its index in [KbLayout.EDITS]): its Ctrl shortcut goes to the
+     * app, like any key (into the text box, or to the game), and the line on top says it was sent.
+     */
+    fun tapEdit(i: Int) {
+        val k = KbLayout.EDITS.getOrNull(i) ?: return
+        flashEdit = i
+        main.removeCallbacks(flashRun)
+        main.postDelayed(flashRun, 130)
+        deliver(state.shortcut(k))
+        changed()
+    }
+
+    fun isEditFlash(i: Int): Boolean = flashEdit == i
+
     fun isFlash(layer: Int, row: Int, index: Int): Boolean = flashAt == Triple(layer, row, index)
 
     private fun flash(row: Int, index: Int) {
@@ -258,7 +277,10 @@ object KeyboardPanel {
         }
     }
 
-    /** What the line on top shows. */
+    /**
+     * What the line on top shows. [hint]: with an [app], the words before its name ("Typing in Google Play Store");
+     * without one, all of it ("Tap a text box").
+     */
     class BarInfo(val app: String?, val echo: String, val hint: String, val hintAccent: Boolean, val mods: String, val sent: String)
 
     private val labels = HashMap<String, String>()
@@ -276,8 +298,8 @@ object KeyboardPanel {
         val app = if (t != Target.NONE && pkg != null) appLabel(ctx, pkg) else null
         val (hint, accent) = when {
             t == Target.NONE -> (if (mode == Mode.GAME) "Tap the game once, then type" else "Tap a text box") to true
-            t == Target.TEXT -> "Keys go to the text box" to false
-            else -> "Keys go to the game" to false
+            t == Target.TEXT -> (if (app != null) "Typing in" else "Typing in the text box") to false
+            else -> (if (app != null) "Keys go to" else "Keys go to the game") to false
         }
         return BarInfo(app, if (t == Target.APP) echo.takeLast(12) else "", hint, accent, state.modsText(), sent)
     }

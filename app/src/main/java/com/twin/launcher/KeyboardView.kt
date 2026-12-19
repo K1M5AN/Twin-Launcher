@@ -23,7 +23,8 @@ object KbColors {
 }
 
 /**
- * Twin keyboard on screen: a top line (where the keys go, the "Sent" note, ABC / ?123 / PC, hide) and 4 rows of keys.
+ * Twin keyboard on screen: a top line (where the keys go, the "Sent" note, ABC / ?123 / PC, Copy / Paste / Cut, Close)
+ * and 4 rows of keys.
  * Drawn in code like the rest of Twin. It sits on the bottom screen ([KeyboardPanel]'s own window), or in the
  * keyboard's window when there's no bottom screen to use; both show the same keyboard ([KeyboardPanel.state]).
  * A key works the moment it's touched (two thumbs at once work); holding Backspace keeps deleting.
@@ -41,6 +42,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private val keyAt = ArrayList<IntArray>()          // (row, index) for each of keyRects
     private var rectsLayer = -1
     private val tabRects = Array(3) { RectF() }
+    /** Copy, Paste, Cut on the top line ([KbLayout.EDITS]). */
+    private val editRects = Array(KbLayout.EDITS.size) { RectF() }
     private val hideRect = RectF()
 
     // Holding Backspace
@@ -85,6 +88,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     private fun down(x: Float, y: Float, pointer: Int) {
         if (hideRect.contains(x, y)) { KeyboardPanel.hide(); return }
+        editRects.forEachIndexed { i, t ->
+            if (t.contains(x, y)) {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                KeyboardPanel.tapEdit(i)
+                return
+            }
+        }
         tabRects.forEachIndexed { l, t -> if (t.contains(x, y)) { KeyboardPanel.tapLayer(l); return } }
         if (rectsLayer != KeyboardPanel.state.layer) return       // (drawn for another set: wait for the redraw)
         keyRects.forEachIndexed { n, kr ->
@@ -124,50 +134,83 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val barH = 64f * sy
         val cy = top + barH / 2
 
-        // ---- top line, from the right: hide (SELECT), R1, ABC ?123 PC, L1, then where the keys go
-        bold.textSize = 17f * u
-        val selW = bold.measureText("SELECT") + 18f * u
-        val hideW = 10f * u + 36f * u + 6f * u + selW + 12f * u
-        val hideH = min(60f * u, barH)
-        hideRect.set(w - padX - hideW, cy - hideH / 2, w - padX, cy + hideH / 2)
-        p.color = KbColors.key2()
-        c.drawRoundRect(hideRect, hideH / 2, hideH / 2, p)
-        Icons.draw(c, "kbhide", hideRect.left + 10f * u + 18f * u, cy, 36f * u, ink)
-        badge(c, "SELECT", hideRect.right - 12f * u - selW, cy, 17f * u, 30f * u)
+        // ---- top line, from the right: Close · [Copy | Paste | Cut] · [L1 ABC ?123 PC R1] · where the keys go.
+        // Every part the same height with round ends, its buttons inside it a little smaller, the same letters,
+        // the same space between the parts.
+        val ctlH = min(56f * u, barH)              // a part of the line
+        val inH = ctlH - 10f * u                   // a button inside a part
+        val inset = (ctlH - inH) / 2
+        val space = 12f * u                        // between the parts
+        val label = 22f * u                        // the buttons' letters
+        val divider = SheetStyle.mix(KbColors.key2(), ink, 0.22f)
 
-        val r1W = bold.measureText("R1") + 18f * u
-        val r1Left = hideRect.left - 16f * u - r1W
-        badge(c, "R1", r1Left, cy, 17f * u, 30f * u)
-        val tabW = 96f * u
-        val tabH = min(52f * u, barH - 12f * u)
-        val segW = 4f * u + 3 * tabW + 2 * 4f * u + 4f * u
-        val segRight = r1Left - 8f * u
-        val segLeft = segRight - segW
+        // Close (SELECT does it too): the hide sign and its name
+        bold.textSize = label
+        val closeLabel = "Close"
+        val closeW = 16f * u + 30f * u + 8f * u + bold.measureText(closeLabel) + 20f * u
+        hideRect.set(w - padX - closeW, cy - ctlH / 2, w - padX, cy + ctlH / 2)
         p.color = KbColors.key2()
-        r.set(segLeft, cy - tabH / 2 - 4f * u, segRight, cy + tabH / 2 + 4f * u)
-        c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
-        bold.textSize = 24f * u
-        for (l in 0 until 3) {
-            val tl = segLeft + 4f * u + l * (tabW + 4f * u)
-            tabRects[l].set(tl, cy - tabH / 2, tl + tabW, cy + tabH / 2)
-            val on = st.layer == l
-            if (on) { p.color = accent; c.drawRoundRect(tabRects[l], tabH / 2, tabH / 2, p) }
-            bold.color = if (on) Palette.onAccent() else ink
-            Ui.textCentered(c, KbLayout.NAMES[l], tabRects[l].centerX(), cy, bold)
+        c.drawRoundRect(hideRect, ctlH / 2, ctlH / 2, p)
+        Icons.draw(c, "kbhide", hideRect.left + 16f * u + 15f * u, cy, 30f * u, ink)
+        bold.color = ink
+        Ui.textLeft(c, closeLabel, hideRect.left + 16f * u + 30f * u + 8f * u, cy, bold)
+
+        // Copy | Paste | Cut: one part, thin lines between them; the one touched lights up a moment, like a key
+        val editW = KbLayout.EDITS.map { bold.measureText(it.label) + 30f * u }
+        val editsRight = hideRect.left - space
+        val editsLeft = editsRight - editW.sum() - 2 * inset
+        r.set(editsLeft, cy - ctlH / 2, editsRight, cy + ctlH / 2)
+        p.color = KbColors.key2()
+        c.drawRoundRect(r, ctlH / 2, ctlH / 2, p)
+        var ex = editsLeft + inset
+        for ((i, k) in KbLayout.EDITS.withIndex()) {
+            editRects[i].set(ex, cy - ctlH / 2, ex + editW[i], cy + ctlH / 2)      // (the whole height can be touched)
+            val lit = KeyboardPanel.isEditFlash(i)
+            if (lit) {
+                p.color = ink
+                c.drawRoundRect(ex, cy - inH / 2, ex + editW[i], cy + inH / 2, inH / 2, inH / 2, p)
+            } else if (i > 0 && !KeyboardPanel.isEditFlash(i - 1)) {
+                p.color = divider
+                c.drawRect(ex - 1f * u, cy - inH * 0.28f, ex + 1f * u, cy + inH * 0.28f, p)
+            }
+            bold.textSize = label
+            bold.color = if (lit) Palette.bg() else ink
+            Ui.textCentered(c, k.label, ex + editW[i] / 2, cy, bold)
+            ex += editW[i]
         }
-        bold.textSize = 17f * u
-        val l1W = bold.measureText("L1") + 18f * u
-        val l1Left = segLeft - 8f * u - l1W
-        badge(c, "L1", l1Left, cy, 17f * u, 30f * u)
 
-        // Where the keys go: the app's name, what you typed (games), or what to do
+        // The sets: L1 [ABC ?123 PC] R1 in one part (L1 / R1 change them)
+        val badgeSize = 15f * u
+        val badgeH = 26f * u
+        val l1W = badgeWidth("L1", badgeSize)
+        val r1W = badgeWidth("R1", badgeSize)
+        val tabW = 78f * u
+        val setsRight = editsLeft - space
+        val setsLeft = setsRight - (inset + 4f * u + l1W + 6f * u + 3 * tabW + 6f * u + r1W + 4f * u + inset)
+        r.set(setsLeft, cy - ctlH / 2, setsRight, cy + ctlH / 2)
+        p.color = KbColors.key2()
+        c.drawRoundRect(r, ctlH / 2, ctlH / 2, p)
+        badge(c, "L1", setsLeft + inset + 4f * u, cy, badgeSize, badgeH)
+        badge(c, "R1", setsRight - inset - 4f * u - r1W, cy, badgeSize, badgeH)
+        val tabsLeft = setsLeft + inset + 4f * u + l1W + 6f * u
+        for (l in 0 until 3) {
+            val tl = tabsLeft + l * tabW
+            tabRects[l].set(tl, cy - ctlH / 2, tl + tabW, cy + ctlH / 2)            // (the whole height can be touched)
+            val on = st.layer == l
+            if (on) { p.color = accent; c.drawRoundRect(tl, cy - inH / 2, tl + tabW, cy + inH / 2, inH / 2, inH / 2, p) }
+            bold.textSize = label
+            bold.color = if (on) Palette.onAccent() else ink
+            Ui.textCentered(c, KbLayout.NAMES[l], tl + tabW / 2, cy, bold)
+        }
+
+        // Where the keys go: the app you type in, what you typed (games), or what to do
         val pillLeft = padX
-        val pillRight = l1Left - 16f * u
-        if (pillRight - pillLeft > 40f * u) {
-            r.set(pillLeft, top, pillRight, top + barH)
+        val pillRight = setsLeft - space
+        if (pillRight - pillLeft > 60f * u) {
+            r.set(pillLeft, cy - ctlH / 2, pillRight, cy + ctlH / 2)
             p.color = KbColors.key()
-            c.drawRoundRect(r, barH / 2, barH / 2, p)
-            drawLine(c, pillLeft + 20f * u, pillRight - 20f * u, cy, u, accent, ink)
+            c.drawRoundRect(r, ctlH / 2, ctlH / 2, p)
+            drawLine(c, pillLeft + 18f * u, pillRight - inset, cy, u, accent, ink)
         }
 
         // ---- the keys
@@ -196,53 +239,71 @@ class KeyboardView(ctx: Context) : View(ctx) {
         }
     }
 
-    /** The top line's text, between [x0] and [x1]. */
+    /**
+     * The top line's text, between [x0] and [x1]: a keyboard sign, then where the keys go ("Typing in Google Play
+     * Store"), what you typed into a game, or what to do; on the right, Ctrl / Alt waiting for a key, or the last key sent.
+     */
     private fun drawLine(c: Canvas, x0: Float, x1: Float, cy: Float, u: Float, accent: Int, ink: Int) {
         val info = KeyboardPanel.barInfo(context)
         var x = x0
         var right = x1
         // On the right: Ctrl / Alt waiting for a key, or the last key that typed nothing you can see
-        bold.textSize = 22f * u
+        bold.textSize = 20f * u
         val chipText = when {
             info.mods.isNotEmpty() -> info.mods.trimEnd()
             info.sent.isNotEmpty() -> "Sent: " + info.sent
             else -> null
         }
         if (chipText != null) {
-            val t = Ui.ellipsize(chipText, bold, 240f * u)
-            val cw = bold.measureText(t) + 32f * u
-            if (right - cw > x + 60f * u) {
-                r.set(right - cw, cy - 20f * u, right, cy + 20f * u)
+            val t = Ui.ellipsize(chipText, bold, 220f * u)
+            val cw = bold.measureText(t) + 28f * u
+            val ch = 40f * u
+            if (right - cw > x + 120f * u) {
+                r.set(right - cw, cy - ch / 2, right, cy + ch / 2)
                 p.color = if (info.mods.isNotEmpty()) accent else KbColors.key2()
-                c.drawRoundRect(r, 20f * u, 20f * u, p)
+                c.drawRoundRect(r, ch / 2, ch / 2, p)
                 bold.color = if (info.mods.isNotEmpty()) Palette.onAccent() else ink
                 Ui.textCentered(c, t, r.centerX(), cy, bold)
-                right -= cw + 10f * u
+                right -= cw + 12f * u
             }
         }
-        // On the left: the app the keys go to
-        info.app?.let { name ->
-            bold.textSize = 22f * u
-            val t = Ui.ellipsize(name, bold, min(260f * u, (right - x) * 0.45f))
-            val cw = bold.measureText(t) + 28f * u
-            r.set(x, cy - 20f * u, x + cw, cy + 20f * u)
-            p.color = KbColors.key2()
-            c.drawRoundRect(r, 20f * u, 20f * u, p)
-            bold.color = ink
-            Ui.textCentered(c, t, r.centerX(), cy, bold)
-            x += cw + 12f * u
+        // A keyboard sign in your color: this line is the keyboard's
+        if (right - x > 60f * u) {
+            Icons.draw(c, "keyboard", x + 15f * u, cy, 30f * u, accent)
+            x += 30f * u + 12f * u
         }
-        // What you typed (a game: there's no text box to see it in), then a thin cursor
         if (info.echo.isNotEmpty()) {
-            bold.textSize = 34f * u
+            // A game: what you typed (there's no text box to see it in), then a thin cursor; the game's name before it, small
+            info.app?.let { name ->
+                plain.textSize = 20f * u
+                plain.color = Palette.subText()
+                val t = Ui.ellipsize(name, plain, min(180f * u, (right - x) * 0.35f))
+                Ui.textLeft(c, t, x, cy, plain)
+                x += plain.measureText(t) + 14f * u
+            }
+            bold.textSize = 32f * u
             bold.color = ink
             val t = fitEnd(info.echo, bold, right - x - 10f * u)
             Ui.textLeft(c, t, x, cy, bold)
             x += bold.measureText(t) + 4f * u
             p.color = accent
-            c.drawRect(x, cy - 20f * u, x + 4f * u, cy + 20f * u, p)
+            c.drawRect(x, cy - 18f * u, x + 4f * u, cy + 18f * u, p)
+        } else if (info.app != null) {
+            // "Typing in Google Play Store" / "Keys go to Winlator": the words in grey, the app in bold
+            plain.textSize = 24f * u
+            plain.color = Palette.subText()
+            bold.textSize = 24f * u
+            bold.color = ink
+            val lead = info.hint + " "
+            val lw = plain.measureText(lead)
+            if (right - x - lw > bold.measureText("Abc…")) {
+                Ui.textLeft(c, lead, x, cy, plain)
+                Ui.textLeft(c, Ui.ellipsize(info.app, bold, right - x - lw), x + lw, cy, bold)
+            } else {
+                Ui.textLeft(c, Ui.ellipsize(info.app, bold, right - x), x, cy, bold)     // (narrow: only the app)
+            }
         } else if (info.hint.isNotEmpty()) {
-            plain.textSize = 26f * u
+            plain.textSize = 24f * u
             plain.color = if (info.hintAccent) accent else Palette.subText()
             Ui.textLeft(c, Ui.ellipsize(info.hint, plain, right - x), x, cy, plain)
         }
@@ -318,7 +379,13 @@ class KeyboardView(ctx: Context) : View(ctx) {
         }
     }
 
-    /** A button's name in a dark pill (L1, R1, SELECT), [x] = its left edge. */
+    /** How wide [badge] draws [s] at [size]. */
+    private fun badgeWidth(s: String, size: Float): Float {
+        bold.textSize = size
+        return bold.measureText(s) + 18f * (size / 17f)
+    }
+
+    /** A button's name in a dark pill (L1, R1), [x] = its left edge. */
     private fun badge(c: Canvas, s: String, x: Float, cy: Float, size: Float, h: Float) {
         bold.textSize = size
         val bw = bold.measureText(s) + 18f * (size / 17f)

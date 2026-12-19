@@ -26,6 +26,8 @@ for every tile picture that loads on the bottom screen.
   - Games are found the way your emulator finds them, by the ROM's hash, or else by name.
   - Signed out, nothing of it shows anywhere but Settings. A game without achievements shows nothing.
   - The key is kept encrypted, like the SteamGridDB key. See [RetroAchievements](#retroachievements-your-achievements-like-cocoon).
+  - **Twin keyboard**: **Copy**, **Paste** and **Cut** on the top line (Ctrl + C, V, X), and the hide button now
+    says **Close**.
   - Also fixed: the SteamGridDB key box can no longer freeze on a screen Android doesn't treat as secure. In the
     SteamGridDB picker, the controller ring round the first game found and the first picture is no longer cut off
     at the top.
@@ -330,11 +332,15 @@ you type in keeps its whole screen, and it can type into an app on either screen
 - **A game with no text box** (a Windows game that asks for your name and has no keyboard of its own): tap the
   **keyboard button in the dock** (between ••• and the gear), then **tap the game once** so it has the controller,
   and type. The keys go to the game like a USB keyboard's; the line on top shows what you typed. Tap the button again
-  (or ⌄, or SELECT) to hide it, and the controller goes back to the game.
+  (or **Close**, or SELECT) to hide it, and the controller goes back to the game.
 - **Keys**: ABC (letters, Shift once / twice = caps, Esc, Tab, space, Enter) · **?123** (numbers and signs) ·
   **PC** (F1–F12, Ins, Del, Home, End, PgUp, PgDn, Ctrl, Alt, Shift, arrows, Alt + Tab, Alt + Enter, Alt + F4).
   Tap **Ctrl** or **Alt**, then a key: Ctrl + C. The line on top says where the keys go, and "Sent: F5" for keys
   you can't see.
+- **Copy · Paste · Cut** (on the top line, between the sets and **Close**): they send Ctrl + C, Ctrl + V and
+  Ctrl + X, like a PC keyboard. In a text box, Copy and Cut take what's selected there (select it in the app, or
+  with Shift + ← → on the PC keys); nothing is copied out of a password box. In a Windows game or program they're
+  its own shortcuts. **Close** hides the keyboard (SELECT does too).
 - **The Thor's buttons** while it shows: D-pad (or stick) moves the ring, **A** types, **B** deletes (hold to keep
   deleting), **X** space, **Y** Shift, **L1 / R1** ABC ↔ ?123 ↔ PC, **START** Enter, **SELECT** hides. The buttons
   that do a key's job are written on it.

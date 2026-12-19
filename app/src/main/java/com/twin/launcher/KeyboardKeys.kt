@@ -24,6 +24,16 @@ object KbLayout {
     const val PC = 2
     val NAMES = arrayOf("ABC", "?123", "PC")
 
+    /**
+     * The top line's Copy, Paste and Cut (in that order): Ctrl + C, Ctrl + V, Ctrl + X, what any text box and any PC
+     * program knows (the app decides: Copy and Cut take what's selected there, and a password box gives nothing).
+     */
+    val EDITS = listOf(
+        Key(Kind.COMBO, "Copy", 1, KeyEvent.KEYCODE_C, KbState.CTRL),
+        Key(Kind.COMBO, "Paste", 1, KeyEvent.KEYCODE_V, KbState.CTRL),
+        Key(Kind.COMBO, "Cut", 1, KeyEvent.KEYCODE_X, KbState.CTRL),
+    )
+
     private fun ch(s: String) = s.map { Key(Kind.CH, it.toString()) }
     private fun key(label: String, code: Int) = Key(Kind.KEY, label, 1, code)
 
@@ -235,6 +245,16 @@ class KbState {
     }
 
     private fun withShift(prefix: String, on: Boolean) = if (on) prefix + "Shift + " else prefix
+
+    /**
+     * Copy, Paste or Cut on the top line ([k], one of [KbLayout.EDITS]): its own Ctrl shortcut, like the PC set's
+     * Alt + Tab; Shift (once), Ctrl and Alt go off as after any key.
+     */
+    fun shortcut(k: KbLayout.Key): Out {
+        if (shift == 1) shift = 0
+        ctrl = false; alt = false
+        return Out.Code(k.code, k.meta, k.label)
+    }
 
     /** A key of [kind] (the button's job, e.g. B = Backspace): the one in this set, or the job itself if it has none. */
     private fun pressKind(kind: KbLayout.Kind): Pad {
