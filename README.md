@@ -26,7 +26,9 @@ for every tile picture that loads on the bottom screen.
   - Games are found the way your emulator finds them, by the ROM's hash, or else by name.
   - Signed out, nothing of it shows anywhere but Settings. A game without achievements shows nothing.
   - The key is kept encrypted, like the SteamGridDB key. See [RetroAchievements](#retroachievements-your-achievements-like-cocoon).
-  - Also fixed: the SteamGridDB key box can no longer freeze on a screen Android doesn't treat as secure.
+  - Also fixed: the SteamGridDB key box can no longer freeze on a screen Android doesn't treat as secure. In the
+    SteamGridDB picker, the controller ring round the first game found and the first picture is no longer cut off
+    at the top.
 - **1.2.4** – Twin keyboard's set-up steps in a new order: 1. Turn it on · 2. Let it open on the bottom screen ·
   3. Make it your main keyboard. The "main keyboard" step works again: Android opens its "Choose keyboard" list only
   for the screen you touched last (the controller goes there too), so Twin now asks from that screen, even when

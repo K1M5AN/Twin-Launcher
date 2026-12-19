@@ -425,10 +425,13 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
         rect.set(w - m - bw, fy, w - m, fy + fh)
         pill(c, rect, "go", "Search", st.accent, Palette.onAccent(), fh * 0.38f) { editQuery() }
 
-        scrollArea.set(0f, fy + fh + u * 0.03f, w, h)
+        // The list starts where it did; what it's cut to starts a little higher, so the controller ring round the first
+        // row (drawn just outside it) shows whole
+        val ring = ringRoom(u)
+        scrollArea.set(0f, fy + fh + u * 0.03f - ring, w, h)
         val rh = u * 0.095f
         val gap = u * 0.014f
-        var y = scrollArea.top - scrollY
+        var y = scrollArea.top + ring - scrollY
         c.save()
         c.clipRect(scrollArea)
 
@@ -560,15 +563,24 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
         }
     }
 
+    /**
+     * Room above a scrolling list for the controller ring round its first row: the ring is drawn just outside a row
+     * (at most about 8 px) and cut to the list's area, so the area starts this much above the first row.
+     */
+    private fun ringRoom(u: Float) = max(12f, u * 0.014f)
+
     // ---- CHOOSE (all pictures of one kind)
 
     private fun drawChoices(c: Canvas, w: Float, h: Float, u: Float, m: Float) {
-        scrollArea.set(0f, h * 0.14f, w, h)
+        // The pictures start where they did; what they're cut to starts a little higher (the ring round the first row shows whole)
+        val top = h * 0.14f
+        val ring = ringRoom(u)
+        scrollArea.set(0f, top - ring, w, h)
         val list = choices ?: return
         if (list.isEmpty() && busy == null && error == null) {
             small.color = Palette.subText()
             small.textSize = u * 0.034f
-            Ui.textCentered(c, "SteamGridDB has no ${kind.label.lowercase()} for this game yet.", w / 2, scrollArea.top + u * 0.1f, small)
+            Ui.textCentered(c, "SteamGridDB has no ${kind.label.lowercase()} for this game yet.", w / 2, top + u * 0.1f, small)
             return
         }
         val cols = when (kind) { ArtKind.SQUARE -> 4; ArtKind.BOX -> 4; ArtKind.LOGO -> 3; ArtKind.HERO -> 2 }
@@ -578,7 +590,7 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
         val cellH = cw * ratio
         c.save()
         c.clipRect(scrollArea)
-        val y0 = scrollArea.top - scrollY
+        val y0 = top - scrollY
         for ((i, gr) in list.withIndex()) {
             val x0 = m + (i % cols) * (cw + gap)
             val y = y0 + (i / cols) * (cellH + gap)
