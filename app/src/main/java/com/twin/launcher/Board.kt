@@ -76,8 +76,8 @@ object Board {
 
     fun wordWidth(n: Int, cw: Float, gap: Float) = if (n <= 0) 0f else n * cw + (n - 1) * gap
 
-    /** Board text: capitals, and only what fits in a cell. */
-    fun clean(s: String) = s.uppercase().replace('…', '.').replace('\n', ' ')
+    /** Board text: capitals, and only what fits in a cell (one letter each: no emoji, they are two halves). */
+    fun clean(s: String) = s.uppercase().replace('…', '.').replace('\n', ' ').filterNot { it.isSurrogate() }.trim()
 
     /**
      * A long name cut into pieces that fit [n] cells, at spaces where it can
@@ -343,7 +343,7 @@ class BoardTop(view: View) : TopPainter(view) {
             else -> "PRESS A" to Board.GREEN
         }
         return when (it) {
-            is FolderItem -> "${it.count} GAMES".let { s -> if (s.length > STATUS_W) "${it.count}" else s } to Board.TEXT
+            is FolderItem -> counted(it.count, "GAME").uppercase().let { s -> if (s.length > STATUS_W) "${it.count}" else s } to Board.TEXT
             is AppItem -> "OPEN" to Board.TEXT
             is GameItem -> {
                 val last = PlayTime.last(it.key)

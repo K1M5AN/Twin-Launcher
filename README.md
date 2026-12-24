@@ -18,6 +18,64 @@ for every tile picture that loads on the bottom screen.
 
 ## What's new
 
+- **1.2.6** – **Windows games no longer close by themselves** (GameNative, Winlator, GameHub …). Android counted Twin's bottom
+  screen as more important than the game after a touch on it, so when memory ran out it closed the game. Now a plain
+  black screen (its own tiny process) covers the bottom screen while you play, the rest of Twin goes to the
+  background, and the game stays the app in front. See [Windows games](#windows-games-winlator--co).
+  - **Twin keyboard on / off**: one switch (Settings → Home & system → Keyboard). Off: its button leaves the dock and
+    text boxes get your other keyboard.
+  - **Now playing fills the whole bottom screen** on devices whose bottom screen has another shape than the Thor's (4:3, like
+    the Retroid Pocket Duo's …): no black bars at the sides any more, also in its editor. On the Thor nothing changes.
+  - **Twin makes itself small** while a game or app is on the top screen, and choosing the game that's already running
+    asks before it starts it over.
+  - **Controller:** the ring is never cut off, Up / Down goes through a whole list before it leaves it, a picture's ✕ is
+    only reached from its own picture, and after a touch the first button only shows the ring. **Y → Move** goes one
+    cell at a time past a Clock or a bigger tile. Text boxes, sliders and questions work with the controller and open on
+    the screen you use. Now playing's **START** menu edits a text, changes a picture or removes something.
+  - **Smoother:** Settings, the options card, picture lists, long menus and the Scroll grid glide after a flick, and the
+    charging light moves evenly.
+  - **Box art:** a see-through logo no longer hides the game's name (auto-fill tries the next one), and the Box art box
+    shows only its own picture. All pinned dock apps show (the icons get a little smaller).
+  - **More fixes**, from a check of all of Twin:
+    - **Settings titles** can be read in every look (they were white on white in Storybook, Metro map, Postcard …). The
+      same goes for the game's name, the clock and the dock's buttons with the **Card** style and a dark background.
+    - **Finding games:** PS2 games as .cue + .bin show up, the discs of a .m3u stay hidden also when they are in another
+      folder, a .mds / .ccd game shows once, new folders with a dot in their name are noticed, and a folder inside
+      another one you added keeps its own system. A folder change while Twin is still looking is no longer missed.
+    - **SD card** ready later than Twin, or put back in: its games and pictures come back without a restart.
+    - **Full phone:** Twin starts, and a picture that can't be saved no longer replaces the one you had. Moving your
+      pictures to another folder moves all of them or none.
+    - **After a restart** you are back at the game, or in Favorites, where you were.
+    - **Tiles:** changing the tab while a finger holds a tile no longer closes Twin. **Move** works across pages. A Free
+      style layout is kept when you try another grid size. Quick double taps start a game once.
+    - **Controller:** the volume buttons work in Settings and menus too, L2 / R2 do nothing behind an open menu, and after ✕
+      the ring stays next to the row that went.
+    - **While you play:** an emulator that opens in steps, or closes right away, no longer mixes up Now playing, the black
+      screen and your play time. Time with the device switched off isn't counted.
+    - **Clocks** in the LCD, LED and VCR styles work in languages with their own digits (Arabic, Persian …).
+    - **RetroAchievements:** Famicom Disk System games are found, and missable achievements are marked again.
+    - **Android 16:** Back no longer closes the bottom screen and opens it again each time.
+  - **Tested on a real AYN Thor** (every page of Settings, all 15 looks, a Windows game in GameNative), and fixed there:
+    - **Twin keyboard:** no white page over the app any more while you type. The app stays in sight, and its text box
+      moves above the keys.
+    - **Typing during a Windows game:** the keyboard comes by itself in Twin's text boxes, and step 3 (Make it your main
+      keyboard) opens Android's list. After that the game is in front again.
+    - **Home while a Windows game still starts**, then **A**: it goes on starting (GameNative hung at "Launching game").
+    - **Windows games come back** at once when Twin becomes your home screen again (Android hides them from any other app).
+    - **Next to a game:** Android's pages and pickers that you open from Settings come up on the bottom screen, not over
+      the game.
+    - **Logos:** white ones can be read on a light look and black ones on a dark look. The text on **Glass card** can be
+      read over bright pictures.
+    - **Box art page:** **‹ Back** goes from the SteamGridDB search to the 4 boxes (your own files) by touch too, and a
+      black logo shows on a light card.
+    - **Settings:** the ring stays in sight after you add a folder and comes back to its row, long questions are shown
+      whole, and "Twin is your home screen" shows ✓. RetroAchievements' answer is no longer hidden by the keyboard.
+    - **Play Store games → Add** leaves out emulators and Windows game apps, and Emulators no longer lists Windows as
+      "None found", or says "No games yet", when your games are Windows shortcuts.
+    - **Pictures moved back inside the app:** Twin takes its `.nomedia` file out of the old folder again, so your own
+      pictures there show in the Gallery.
+    - Turning a system's folder off keeps the game you had selected, and a see-through **Last played** widget shows the
+      name once.
 - **1.2.5** – **RetroAchievements**, like Cocoon. Sign in once in **Settings → Achievements** with your username and
   Web API key (not your password).
   - **Top screen:** your progress (**12/45**) next to the clock, in the look you use.
@@ -344,6 +402,9 @@ you type in keeps its whole screen, and it can type into an app on either screen
 - **The Thor's buttons** while it shows: D-pad (or stick) moves the ring, **A** types, **B** deletes (hold to keep
   deleting), **X** space, **Y** Shift, **L1 / R1** ABC ↔ ?123 ↔ PC, **START** Enter, **SELECT** hides. The buttons
   that do a key's job are written on it.
+- **On / off**: Settings → Home & system → Keyboard → **Twin keyboard**. Off: no button in the dock, text boxes get your
+  other keyboard (the one you had before), and the steps below are hidden. On again: Android's list opens, choose Twin
+  keyboard there.
 - **Set it up once**: Settings → Home & system → **Keyboard**: 1. Turn on Twin keyboard (Android's keyboard list;
   it shows its usual warning for any keyboard) · 2. Let it open on the bottom screen ("Display over other apps") ·
   3. Make it your main keyboard (Android's "Choose keyboard" list; it opens on the screen you touched last, so it may
@@ -352,17 +413,19 @@ you type in keeps its whole screen, and it can type into an app on either screen
   With the bottom screen off, a text box gets it on the app's screen.
 - English letters for now: no word suggestions, voice typing or emoji. **Nothing you type is kept**, and it goes
   nowhere but into the app you type in.
-- To go back to your old keyboard: step 3 again (choose it), or Android's keyboard settings.
+- To go back to your old keyboard: turn **Twin keyboard** off (above), or step 3 again (choose it).
 
 ## Now playing (while a game plays)
 
 Start a game from Twin and, while it's on the top screen, the bottom screen goes **black, with nothing on it** (the
-default). Like Cocoon:
+default). Windows games get a plainer black screen instead, see [Windows games](#windows-games-winlator--co). Like Cocoon:
 - **Touch it** (or press a button that reaches Twin; a swipe counts too, only holding still opens the editor): your games come back, with a **Playing <game> · 12:34 ↩** button
   at the bottom. Tap it to go back. Leave the games alone for the **Dim after** time and Now playing comes back by itself.
 - With something on it, it **dims** after that time. **How dim** sets how much darker, in steps of 10 % with − / +
   (70 % at first; 100 % = black). **Burn-in guard** (on by default):
   while dim, what's on it moves a little every minute.
+- It has the **shape of your bottom screen** (the Thor's, 4:3 …) and fills it to the edges. What you put on it keeps its size
+  and its place in % of the screen.
 - Close the game (Twin's top screen is back) and it ends. Apps don't start it; neither does a game whose emulator
   takes the bottom screen itself.
 - The **Play timer** (and the Playing button's time) leaves out the time the screen was off, like Play time.
@@ -454,7 +517,8 @@ Wrong or ugly name? Press **Y** on the game → **Change name**, type the new na
 
 Games you install from the Play Store can sit with your emulator games:
 - In **••• All apps**, press **Y** on the app (or hold it) and choose **Add to game list**.
-- Or **Settings → Games & folders → Play Store games → Add N found** adds every app marked as a game in one tap.
+- Or **Settings → Games & folders → Play Store games → Add N found** adds every app marked as a game in one tap
+  (not emulators and apps for Windows games: they run your games, they aren't one).
 
 They show under **All games** with an **Android** badge and work like any other game: the 4 art boxes (SteamGridDB or
 your own files), auto-scrape, favorites, moving, and **A** to play. Without art, the tile shows the app's own icon.
@@ -476,6 +540,32 @@ them the way a home screen does: as **shortcuts**.
   ••• Apps).
 - Winlator forks that can be opened by frontends (Winlator CMod, Ludashi, MiceWine) also play `.desktop` files from a
   `windows` games folder, like NeoStation does.
+
+**Twin steps aside while they play.** Windows games need all the memory there is, and Android never takes memory from an
+app that's on a screen. So when you start one from Twin (or open Winlator, GameHub … itself), the bottom screen turns
+plain black: a tiny screen in its own process (`:rest`). All the rest of Twin is then in the background like any home
+screen, and if memory runs out Android stops Twin, not the game. Twin is back when you leave the game, and your play time
+still counts.
+- **Tap the black screen twice** for your games. (One tap only says so.) Leave them alone for the **Dim after** time and
+  it's black again.
+- **Settings → Home & system → While you play → Twin steps aside for**: *Windows* games (the default), *All games*, or
+  *Off* (Now playing shows for Windows games too, as before).
+- It works for what you start from Twin. With **Usage access** on, also for a Windows game opened another way (from
+  Recents …).
+- **The game stays the app in front.** Of the two screens Android counts only the one used last as in front, and when
+  memory runs out it closes everything that isn't, a game on the other screen too. So while a Windows game plays, the
+  controller stays with the game: Twin's bottom screen is for touch only. When something else takes that place (Home
+  pressed down there …), Twin gives it back to the game right away.
+- **Another app next to the game** (a guide in the browser …): each touch on it takes that place from the game. Turn on
+  **Settings → Home & system → While you play → Keep Windows games safe next to other apps** (Android's "Display over
+  other apps"): the game has it back right after the app opens, and 2 seconds after each last touch down there. Without
+  it Twin can do that only once, when the app has opened. While you're touching the app the game isn't safe, and a
+  browser takes memory from it too.
+- If Android stops Twin while your games show down there, the bottom screen comes back black; tap twice for your games.
+- Pressed **Home** while a Windows game was still starting? **A** on it goes on where it was.
+- Choosing a game that's already running asks first, as starting it again would close it: press **A** (or tap) again
+  within 5 seconds to start it over. An Android game just comes back to the front.
+- Twin knows these emulators by their package name, the name you see and the files inside, so renamed builds count too.
 
 ## The picture in the top screen's frame
 
@@ -562,8 +652,8 @@ older build's data, make a new key on steamgriddb.com and paste that one.
 **Where pictures are saved:** Settings → Box art → **Save pictures in**. Choose any folder, including on the SD card,
 with Android's folder picker (you can create a new folder there too). Twin moves your saved pictures to the new folder,
 and you can switch back to **Inside the app** anytime. Files have readable names, like `Golden Sun [1a2b3c4d] box.webp`.
-A hidden `.nomedia` file keeps them out of your Gallery. Twin only ever moves or deletes its own picture files,
-never anything else in that folder.
+A hidden `.nomedia` file keeps them out of your Gallery; it goes again when your pictures move away. Twin only ever moves
+or deletes its own files, never anything else in that folder.
 
 **Compress pictures** (Settings → Box art, on by default): every picture you save – from SteamGridDB or one of your
 own files – is stored as a .webp at the size it's shown at, in high quality: it looks the same, the file is much smaller
@@ -578,12 +668,16 @@ folder any time (the copies are made again). While you rest on a game, the next 
 pictures load in the background, so the top screen shows them at once.
 
 **Pictures in memory**: up to 100 MB on the Thor (75 MB with 6 GB of RAM, 50 MB on smaller devices), so going back and
-forth shows them at once. When you start a game, 3/4 of them go back right away; a second after the game covers
-Twin's screen, **all of them go** (like NeoStation), so the game has the memory: app icons, folder pictures and
-top-screen backgrounds too. Only the game's own pictures stay (Now playing shows them). With Now playing off, what the
-bottom screen still shows stays (the games on it and the dock's icons), so nothing blinks. Back in Twin, the pictures
-load again (a moment for the first ones). Hidden on both screens: half. Android short of memory: all of them (they load
-again quickly from the small copies).
+forth shows them at once. When you start a game, 3/4 of them go back right away.
+
+**While a game or app is on the top screen** Twin makes itself as small as it can, however it was started (from Twin,
+from Recents, inside GameHub …). A second after it covers Twin's screen, every picture that isn't on a screen goes (like
+NeoStation): app icons, folder pictures, achievement badges, backgrounds and the wallpaper too. What the bottom screen
+shows stays (the games on it and the dock's icons, or what Now playing shows), so nothing blinks. Your game folders
+aren't watched and Wi-Fi, Bluetooth … aren't listened to until you're back. Use the bottom screen meanwhile and what you
+look at loads as always; left alone for 30 seconds it gets small again. Back in Twin, the pictures load again (a moment
+for the first ones) and new games in your folders are found a few seconds later. Android short of memory: all pictures
+nobody sees (they load again quickly from the small copies).
 
 Images that are NSFW or meant as jokes are filtered out. The pictures are made by the SteamGridDB community.
 
@@ -695,8 +789,10 @@ Add or change emulators in `Systems.kt`. Each one is a single line.
   emulator can open the game. Remove it in **Settings → Emulators → Folder access**.
 - **See installed apps**: to know which emulators you have.
 - **Internet**: only for SteamGridDB box art, when you search or scrape, and for RetroAchievements once you sign in.
-- **Display over other apps** (only for Twin keyboard, if you set it up): so the keyboard can show on the bottom
-  screen over an app there.
+- **Display over other apps** (only if you turn it on, for Twin keyboard or to keep Windows games safe next to other
+  apps): so the keyboard can show on the bottom screen over an app there, and so Twin notices when you've finished
+  touching that app and can put the game back in front.
+- **Usage access** (only if you turn it on): real play time, and Windows games you didn't start from Twin.
 
 ## Controls (work on both screens)
 
@@ -707,14 +803,15 @@ Add or change emulators in `Systems.kt`. Each one is a single line.
 | Right stick | Like the D-pad, **fast**: for long lists, Settings and the grid (pads whose L2 / R2 are separate axes; pads whose L2 / R2 are only buttons once the stick has rested a moment; not pads that send L2 / R2 on the right stick's axes) |
 | A | Play / open |
 | **Y** | **Options** for the selected game/app (like Cocoon): Launch · Favorite · Move · Edit layout · **Achievements** (signed in to RetroAchievements, games that have them) · Box art, background & logo · Move the top picture · Change name · Emulator · Hide (apps: Open, Favorite, Pin to dock, the other screen, App info). In the card: **B** back / close, **Y** close |
-| SELECT | Quick favorite on/off |
+| SELECT | Quick favorite on/off (games and apps, not folders) |
 | L1 / R1 | Filters: All games ↔ Favorites (when it shows) · in Settings, the Y card, the picture picker and long menus: **a page up / down** |
 | **L2 / R2** | Up to the **dock** (on the icon you were on last). In the dock: **L2** = the app on the left, **R2** = the app on the right (round the ends). **▼** or **B** back to the games |
-| X | **App** (all your Android apps) ↔ back to games. After you open an app, or press Home, the launcher goes back to your games by itself |
+| X | **Apps** (all your Android apps) ↔ back to games. After you open an app, or press Home, the launcher goes back to your games by itself |
 | B | Back (closes menus, a system folder, or ••• Apps · in Settings: back a page, the ring stays on the spot you came from; on the first page it closes Settings) |
 | START | Settings (open / close) · in Settings, **Y** also goes back one page (it never closes Settings) |
 | D-pad in Settings | ▲ ▼ go row by row · ◀ ▶ go to the choices, colors, − / + or ✕ on that row · **A** flips a switch or picks a choice · coming back to a page, the ring never starts on ‹ |
-| After choosing **Move** | D-pad carries the tile, **A** drops it |
+| After choosing **Move** | D-pad carries the tile, **A** drops it. With a widget or a bigger tile in the grid it goes exactly one cell per press, past them too; a tap moves it to that spot |
+| After a touch in Settings, the options card or a picture list | The first press only shows the ring again; the next one presses the button |
 | In the dock | ◀ ▶, L2 / R2 (or stick) choose · **A** open · **Y** options (Open on top / bottom screen, **Move**, Remove from dock, App info) · ▼ or **B** back to the games. The keyboard button opens Twin keyboard |
 | Twin keyboard showing | D-pad / stick move the ring · **A** type · **B** delete · **X** space · **Y** Shift · **L1 / R1** ABC ↔ ?123 ↔ PC · **START** Enter · **SELECT** hide (see [Twin keyboard](#twin-keyboard)) |
 | Dock app → **Move** | ◀ ▶ carries the app to a new spot · **A** drops it (touch: tap the spot) |
@@ -731,7 +828,8 @@ icon: on / off settings are **switches**, two to four options are **choices side
 OLED, Game grid size, Pictures in frames Whole · Fill, Sort A–Z · System · My order, Top screen in use Bottom ·
 Replace, Dim after 5 s · 10 s · 30 s · 1 min), Color is **6 dots**, Tile corners has **− / +** with a bar (tap the row for a
 slider), and **›** opens a page or a list. In the Departure board look it all takes typewriter letters and a yellow edge.
-Android's folder and picture pickers open on the top screen; the bottom screen stays in Settings.
+Android's folder and picture pickers open on the top screen; the bottom screen stays in Settings. With a game or an app
+up there they open on the bottom one.
 
 | Group | Inside |
 |---|---|
@@ -739,7 +837,7 @@ Android's folder and picture pickers open on the top screen; the bottom screen s
 | **Emulators** | Each system you have games for. Tap one to pick from the installed emulators, or find more in the Play Store |
 | **Box art** | SteamGridDB API key · Get a free API key (opens the page) · Scrape missing pictures · Auto-scrape · which of the 4 pictures to scrape · **Pictures of games that are gone** (finds the pictures of games you deleted, moved or renamed and asks before deleting them; only when every games folder can be read) · Delete scraped pictures |
 | **Look & sound** | **Top screen** – every style as a card, two per row (Showcase / Glass card / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard / Terminal / Video store / Card): a picture of its top screen with your selected game, and in the corner the bottom screen that goes with it, with your games (both drawn by the launcher itself, so they look like the real thing), its name and a short note; "✓ In use" marks yours. Move onto one with the D-pad and the top screen shows it for real (the hints say **A Use …**); **A** (or a tap) uses it, **B** goes back to the one you had · **Bottom screen** – cards too, three per row: each look as a picture of the bottom screen with your games, the top screen in use in its corner, "✓ In use" on yours; **A** (or a tap) uses it. **Match top screen** (default: each top style brings its own bottom look – Showcase and Glass card → blurred game art, Departure board → board tiles, Galaxy → planets in space, Underwater → water with a porthole on the selected game, Storybook → plates on a cream page with index-tab filters and a ribbon on the selected game, Treasure map → parchment with the games in sepia, the selected one in color with a red X, ribbon-banner filters, Paper cut-out → paper-mounted cards on a paper sky, the selected one lifted on a coral mount, Secret file → photos on a manila folder with folder-tab filters, the selected one paper-clipped in red, Metro map → colored lines running through each row of games and a yellow line down the selected game's column, Kawaii pastel → tilted stickers on pink polka dots with a heart on the selected one, Postcard → stamps inside an airmail border with a red PLAY postmark on the selected one, Terminal → a list of files a page at a time, the selected one in reverse, square filter boxes, Video store → tapes side by side on one shelf, the selected one pulled up with a yellow edge, red and yellow store signs, Card → stripes) or always one of Blurred game art / Plain / Stripes / System color / Departure board / Galaxy / Underwater / Storybook / Treasure map / Paper cut-out / Secret file / Metro map / Kawaii pastel / Postcard / Terminal / Terminal windows (little green windows with short DOS names) / Video store / Video store boxes (tape boxes on wooden shelves) – the same style also sits around the Card on the top screen, and every style follows the dark / light theme and the selected game, so both screens match. **Departure board** on the bottom: black, every tile shows its whole picture with nothing drawn over it (a game without box art shows its card with the system and its full name), a yellow frame marks the selected game, the filters are words of letter cells, and the dock icons fill their square cells – no lines anywhere) · **Theme**: Style's own (default: each style as it was designed) · Light · Dark · OLED (black) – every style has all three, made to match it: Galaxy Light is a pale dawn sky, Underwater Light a bright lagoon, Storybook Dark has dark pages with cream text, Treasure map Dark is a night map in gold ink, Paper cut-out Dark a night with a moon, Kawaii Dark deep plum, the Departure board Light has white flap cells, Terminal Light is dark green on pale green paper, Video store Light a pale store (lavender on top, light wood below); OLED makes the backgrounds pure black (least power on the Thor's OLED screens) and keeps each style's colors for the details; Settings, the dock and the plain looks follow it too · Color · **Tile corners** in % (0 % square … 32 % usual … 100 % circle; − / + buttons, or tap for a slider; game tiles, folders and box art) · **Game grid** (Scroll / Pages / Free style (Scroll) / Free style (Pages)) · **File name on the top screen** (on / off) · **Game logo on the top screen** (on: the logo instead of the name, in the styles that show one · off: always the name) · with the Treasure map in use: **Logo on the treasure map** (Inked / Scroll) · with the Metro map in use: **Logo on the metro map** (Sign / Flat) · Sounds |
-| **Home & system** | Two screens (top screen already in use: new apps and pages open on the bottom, or replace the top one) · **Keyboard**: Twin keyboard's 3 steps (Turn on · Let it open on the bottom screen · Make it your main keyboard, ✓ when done) · Where it opens (Bottom screen · With the app) · **While you play**: Now playing screen (on / off) · Dim after 5 s / 10 s / 30 s / 1 min · How dim (10 … 100 %) · Burn-in guard · Change the Now playing screen › (the default; see [Now playing](#now-playing-while-a-game-plays)) · **Choose which apps show** in ••• (every app with its icon: Shown ✓ / Hidden, Show all, Hide all) · Make Twin your home screen · Android settings · Twin app info & permissions |
+| **Home & system** | Two screens (top screen already in use: new apps and pages open on the bottom, or replace the top one) · **Keyboard**: Twin keyboard on / off · its 3 steps (Turn on · Let it open on the bottom screen · Make it your main keyboard, ✓ when done) · Where it opens (Bottom screen · With the app) · **While you play**: Now playing screen (on / off) · Dim after 5 s / 10 s / 30 s / 1 min · How dim (10 … 100 %) · Burn-in guard · Change the Now playing screen › (the default; see [Now playing](#now-playing-while-a-game-plays)) · Twin steps aside for (Windows / All games / Off) · Keep Windows games safe next to other apps (see [Windows games](#windows-games-winlator--co)) · **Choose which apps show** in ••• (every app with its icon: Shown ✓ / Hidden, Show all, Hide all) · Make Twin your home screen · Android settings · Twin app info & permissions |
 | **Achievements** | [RetroAchievements](#retroachievements-your-achievements-like-cocoon): **Sign in** (username & Web API key) · Get your Web API key (opens the page) · signed in: your name, picture and points · Sign out · Progress on the top screen (on / off) · On the Now playing screen (opens its editor: + Add → Achievements) · Check again · Games you picked yourself (Reset) |
 | **About** | Version · **Check for updates** (see [below](#check-for-updates)) · counts, credits |
 
@@ -832,6 +930,10 @@ GitHub's "latest" skips drafts and pre-releases. Sign every APK with the same ke
 | `AppIcons.kt` | App icons, made when first shown (two at a time; kept as small files, so the next start only reads them back) and kept only for the ones shown lately; a failed one is tried again later; Settings' app list has small ones of its own |
 | `Logos.kt` | The game's logo in the top-screen styles that show it: fitted, with edges in its own shape (no blur) |
 | `NowPlaying.kt` | Now playing: the bottom screen while a game plays (black, or your layout), its "Playing" button and its editor |
+| `Rest.kt`, `PcApps.kt` | Windows games: the black bottom screen while they play (its own process), and which apps run them |
+| `GameMode.kt` | Twin small while a game or app is on the top screen: which pictures go, and when |
+| `Dialogs.kt` | Twin's small windows (questions, text boxes, sliders): on the right screen, controller included |
+| `Glide.kt` | How lists, long menus and the Scroll grid go on after a flick and slide to the controller's ring |
 | `Sgdb.kt` | SteamGridDB: search, covers, automatic scraping |
 | `Ra.kt` | RetroAchievements: signing in, which game a file is, your progress, badges |
 | `RaHash.kt` | A ROM's RetroAchievements hash (the same one your emulator uses) |

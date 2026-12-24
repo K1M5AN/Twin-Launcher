@@ -242,12 +242,13 @@ class SeaTop(view: View) : TopPainter(view) {
         val unit = min(w, h) / 1080f
         parts.live(c, 0f, 0f, w, h) { d ->
             val t = now()
+            val run = risen + (t - active).coerceAtMost(BUBBLE_MS)      // stands still between two bursts
             for (i in rising.indices step 2) {
                 val speed = h * (0.05f + (i % 5) * 0.012f) / 1000f
                 val r = (6f + (i % 4) * 4f) * unit
                 val span = h + r * 4
-                val y = h + r * 2 - ((rising[i + 1] * span + (risen + (t - active).coerceAtMost(BUBBLE_MS)) * speed) % span)
-                val x = rising[i] * w + 10f * unit * sin((t / 600.0) + i).toFloat()
+                val y = h + r * 2 - ((rising[i + 1] * span + run * speed) % span)
+                val x = rising[i] * w + 10f * unit * sin((run / 600.0) + i).toFloat()
                 Ocean.bubble(d, x, y, r, 0.9f)
             }
             if (t - active < BUBBLE_MS) 40L else -1L
@@ -359,7 +360,7 @@ class SeaTop(view: View) : TopPainter(view) {
             val n = PlayTime.count(item.key)
             if (total <= 0L) "Not explored yet"
             else listOfNotNull(
-                "Dived " + PlayTime.totalText(total),
+                "Dived " + PlayTime.inText(total),
                 if (n > 0) "$n dive${if (n == 1) "" else "s"}" else null,
                 if (last > 0L) "last " + PlayTime.lastText(last) else null,
             ).joinToString("  ·  ")

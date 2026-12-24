@@ -16,7 +16,6 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import android.widget.FrameLayout
 import kotlin.math.max
 import kotlin.math.min
 
@@ -75,6 +74,9 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
     private val artListener: () -> Unit = { invalidate() }
 
     val isOpen get() = visibility == VISIBLE
+
+    /** The ring starts on a box, a picture or the search, not on the header's buttons. */
+    override val notFirst = setOf("close", "back", "change")
 
     init { visibility = GONE }
 
@@ -149,7 +151,7 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
     private fun saveFrom(g: Game, k: ArtKind, read: () -> ByteArray?) {
         val id = ++request
         page = Page.BOXES
-        busy = "Saving…"
+        busy = "Saving…"; error = null
         error = null
         invalidate()
         net.execute {
@@ -157,7 +159,7 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
             main.post {
                 if (id != request) return@post
                 busy = null
-                if (ok) Sounds.fav() else error = "That file isn't a picture Twin can read"
+                if (ok) Sounds.fav() else error = "That file isn't a picture Twin can use"
                 invalidate()
             }
         }
@@ -181,7 +183,8 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
             return
         }
         when (page) {
-            Page.CHOOSE, Page.SEARCH -> { request++; page = Page.BOXES }   // the 4 boxes work even without a match
+            // The 4 boxes work even without a match. From a box's pictures: the ring is back on that box.
+            Page.CHOOSE, Page.SEARCH -> { request++; if (page == Page.CHOOSE) focusId = "box:${kind.name}"; page = Page.BOXES }
             Page.BOXES -> close()
         }
         invalidate()
@@ -237,53 +240,70 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
             main.post {
                 if (id != request) return@post
                 busy = null
+                if (focusId in notFirst) focusId = null      // (it waited in the header while there was nothing else)
                 result.onSuccess { choices = it }.onFailure { error = it.message ?: "Couldn't load pictures" }
                 invalidate()
             }
         }
     }
 
+    /** The picture you picked is still being downloaded and saved (also after B, when [busy] is gone). */
+    private var saving = false
+
     private fun choose(gr: Sgdb.Grid) {
+        if (saving) {           // two at once could end in the wrong order
+            if (busy == null) Notes.show(context, "Still saving the last picture")
+            return
+        }
+        saving = true
         single?.let { s ->
             val id = ++request
-            busy = "Saving…"
+            busy = "Saving…"; error = null
             invalidate()
             net.execute {
-                val ok = runCatching { s.save(Sgdb.download(gr.url)) }.getOrDefault(false)
+                val saved = runCatching { s.save(Sgdb.download(gr.url)) }
+                val ok = saved.getOrDefault(false)
                 main.post {
+                    saving = false
                     if (id != request) return@post
                     busy = null
-                    if (ok) { Sounds.fav(); close() } else { error = "Couldn't download this picture"; invalidate() }
+                    if (ok) { Sounds.fav(); close() } else { error = whyNot(saved); invalidate() }
                 }
             }
             return
         }
-        val g = game ?: return
+        val g = game ?: run { saving = false; return }
         val k = kind
         val id = ++request
-        busy = "Saving…"
+        busy = "Saving…"; error = null
         invalidate()
         net.execute {
-            val ok = runCatching { Art.save(g, k, Sgdb.download(gr.url)) }.getOrDefault(false)
+            val saved = runCatching { Art.save(g, k, Sgdb.download(gr.url)) }
+            val ok = saved.getOrDefault(false)
             main.post {
+                saving = false
                 if (id != request) return@post
                 busy = null
                 if (ok) {
                     Sounds.fav()
                     page = Page.BOXES
-                    focusId = null
+                    focusId = "box:${k.name}"         // (the ring is back on the box you filled)
                 } else {
-                    error = "Couldn't download this picture"
+                    error = whyNot(saved)
                 }
                 invalidate()
             }
         }
     }
 
+    /** A picture from SteamGridDB that wasn't saved: no connection, or nothing to see in it / not a picture. */
+    private fun whyNot(saved: Result<Boolean>) =
+        if (saved.isFailure) "Couldn't download this picture" else "This picture is empty or damaged, try another one"
+
     private fun autoFill() {
         val g = game ?: return
         val id = ++request
-        busy = "Filling empty boxes…"
+        busy = "Filling empty boxes…"; error = null
         invalidate()
         val gid = gameId
         net.execute {
@@ -342,8 +362,15 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
         c.restore()
     }
 
-    /** Logos are often white: show them on a dark card. */
-    private fun bgFor(k: ArtKind) = if (k == ArtKind.LOGO) 0xFF2B303A.toInt() else Palette.card()
+    /** The ✕ in a picture's corner. */
+    override fun inCorner(id: String) = id.startsWith("clear:")
+
+    /** Logos are often white: show them on a dark card (a black one on a light card). */
+    private fun bgFor(k: ArtKind, bmp: Bitmap?) = when {
+        k != ArtKind.LOGO -> Palette.card()
+        bmp != null && Logos.dark(bmp) -> 0xFFE4E7ED.toInt()
+        else -> 0xFF2B303A.toInt()
+    }
 
     // ---------------------------------------------------------------- drawing
 
@@ -377,7 +404,12 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
                 pill(c, rect, "change", if (gameId > 0) "Change game" else "Find on SGDB", Palette.card(), Palette.text(), dh * 0.38f) { findOnSgdb() }
                 titleRight = rect.left - m * 0.4f
             }
-            Page.SEARCH -> Unit
+            // (To the 4 boxes: your own pictures are there, also when SteamGridDB doesn't know the game or can't be reached.)
+            Page.SEARCH -> if (g != null) {
+                rect.set(titleRight - u * 0.17f, headerY - dh / 2, titleRight, headerY + dh / 2)
+                pill(c, rect, "back", "‹ Back", Palette.card(), Palette.text(), dh * 0.4f) { back() }
+                titleRight = rect.left - m * 0.4f
+            }
         }
         text.color = Palette.text()
         text.textSize = u * 0.05f
@@ -535,9 +567,9 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
     private fun drawBox(c: Canvas, g: Game, k: ArtKind, r: RectF, u: Float) {
         val id = "box:${k.name}"
         val radius = min(r.width(), r.height()) * 0.08f
-        card(c, r, radius, id, bgFor(k))
-        button(id, r) { boxMenu(k) }
         val bmp = Art.saved(g, k)
+        card(c, r, radius, id, bgFor(k, bmp))
+        button(id, r) { boxMenu(k) }
         if (bmp != null) {
             val inset = RectF(r)
             if (k == ArtKind.LOGO) inset.inset(r.width() * 0.08f, r.height() * 0.12f)
@@ -559,7 +591,10 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
         // ✕ to clear (bottom-right, so it never covers the label)
         if (Art.has(g, k)) {
             val xr = RectF(r.right - u * 0.015f - lh, r.bottom - u * 0.015f - lh, r.right - u * 0.015f, r.bottom - u * 0.015f)
-            pill(c, xr, "clear:${k.name}", "✕", 0xB3000000.toInt(), 0xFFFFFFFF.toInt(), lh * 0.5f) { Art.remove(g, k); Sounds.ok() }
+            pill(c, xr, "clear:${k.name}", "✕", 0xB3000000.toInt(), 0xFFFFFFFF.toInt(), lh * 0.5f) {
+                if (focusId == "clear:${k.name}") focusId = id         // (this ✕ goes: the ring stays on its box)
+                Art.remove(g, k); Sounds.ok()
+            }
         }
     }
 
@@ -597,10 +632,11 @@ class ArtPickerView(ctx: Context) : TouchCanvasView(ctx) {
             rect.set(x0, y, x0 + cw, y + cellH)
             val id = "pick:$i"
             val radius = cw * 0.05f
-            card(c, rect, radius, id, bgFor(kind))
+            val seen = rect.bottom >= scrollArea.top && rect.top <= scrollArea.bottom
+            val bmp = if (seen) thumb(gr.thumb, cw.toInt()) else null
+            card(c, rect, radius, id, bgFor(kind, bmp))
             button(id, rect, scrollArea) { choose(gr) }
-            if (rect.bottom >= scrollArea.top && rect.top <= scrollArea.bottom) {
-                val bmp = thumb(gr.thumb, cw.toInt())
+            if (seen) {
                 if (bmp != null) {
                     val r = RectF(rect)
                     if (kind == ArtKind.LOGO) r.inset(cw * 0.06f, cellH * 0.1f)
@@ -715,29 +751,43 @@ object Picker {
         } catch (_: Exception) { }
     }
 
-    /** A small text box with the keyboard. [password]: hidden while typing (a Show button reveals it) and kept out of screenshots. */
+    /**
+     * A small text box with the keyboard. [password]: hidden while typing (a Show button reveals it) and kept out of
+     * screenshots. [maxLen]: no longer than this.
+     */
     fun textDialog(
-        ctx: Context, title: String, value: String, ok: String,
-        message: String? = null, password: Boolean = false, onOk: (String) -> Unit,
+        ctx0: Context, title: String, value: String, ok: String,
+        message: String? = null, password: Boolean = false, maxLen: Int = 0, onOk: (String) -> Unit,
     ) {
+        val b = Dialogs.builder(Dialogs.screenFor(ctx0))
+        val ctx = b.context             // (with the window's own colors: light text on a dark window)
         val edit = EditText(ctx).apply {
             setText(value)
             setSelectAllOnFocus(true)
             isSingleLine = true
-            imeOptions = EditorInfo.IME_ACTION_DONE
+            // (No full-screen keyboard: some fill the Thor's screen with only the text, and the title and buttons are gone)
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
             inputType = if (password) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             else InputType.TYPE_CLASS_TEXT
+            if (maxLen > 0) filters = arrayOf(android.text.InputFilter.LengthFilter(maxLen))
         }
+        // The text box first and what it's about under it, as far as there's room: a keyboard on this screen leaves little
         val pad = (ctx.resources.displayMetrics.density * 20).toInt()
-        val box = FrameLayout(ctx).apply {
-            setPadding(pad, pad / 2, pad, 0)
-            addView(edit)
+        val box = android.widget.ScrollView(ctx).apply {
+            isFocusable = false         // (the D-pad goes from the text box straight to the buttons)
+            addView(android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(pad, pad / 2, pad, 0)
+                addView(edit)
+                if (message != null) addView(android.widget.TextView(ctx).apply {
+                    text = message
+                    textSize = 14f
+                    setPadding(pad / 5, pad / 3, pad / 5, 0)
+                })
+            })
         }
-        val theme = if (LauncherState.darkUi) android.R.style.Theme_DeviceDefault_Dialog_Alert
-        else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-        val dialog = AlertDialog.Builder(ctx, theme)
+        val dialog = b
             .setTitle(title)
-            .apply { if (message != null) setMessage(message) }
             .setView(box)
             .setPositiveButton(ok) { _, _ -> onOk(edit.text.toString().trim()) }
             .setNegativeButton("Cancel", null)
@@ -748,10 +798,12 @@ object Picker {
             dialog.dismiss()
             true
         }
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        @Suppress("DEPRECATION")
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)        // (it stays whole above the keyboard)
         // No screenshots / screen recording of it (only on a secure screen: elsewhere Android makes the box untouchable)
         if (password && Ui.secureScreen(ctx)) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        dialog.show()
+        Dialogs.show(dialog)
         if (password) {
             var shown = false
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { b ->
@@ -762,6 +814,7 @@ object Picker {
             }
         }
         edit.requestFocus()
+        Dialogs.typeIn(edit)
     }
 }
 

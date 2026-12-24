@@ -137,12 +137,13 @@ class FramePadView(ctx: Context) : View(ctx), LauncherState.Listener {
         val top = h - m - bh
         val widths = btns.map { if (it.label.length <= 1) bh * 1.2f else 0f }
         val fixed = widths.sum()
-        val flexN = btns.count { it.label.length > 1 }
-        val flexW = (w - m * 2 - fixed - gap * (btns.size - 1)) / flexN
-        var x = m
         btnText.textSize = u * 0.036f
+        // (The words: each as wide as its text, plus the same share of the room that's left)
+        val words = btns.map { if (it.label.length <= 1) 0f else btnText.measureText(it.label) }
+        val share = (w - m * 2 - fixed - words.sum() - gap * (btns.size - 1)) / words.count { it > 0f }
+        var x = m
         for ((i, b) in btns.withIndex()) {
-            val bw = if (widths[i] > 0f) widths[i] else flexW
+            val bw = if (widths[i] > 0f) widths[i] else words[i] + share
             b.r.set(x, top, x + bw, top + bh)
             p.color = when {
                 b.strong -> LauncherState.accent

@@ -222,7 +222,9 @@ class KawaiiTop(view: View) : TopPainter(view) {
             logoBox.set(tx + edge, bottom - lh, tx + edge + lw, bottom)
             c.save()
             c.rotate(-3f, logoBox.centerX(), logoBox.centerY())
-            Logos.draw(c, logo, logoBox, edges = listOf(Cute.LAV to edge, 0xFFFFFFFF.toInt() to white),
+            // (a white logo: the lavender inside, the white line round it)
+            Logos.draw(c, logo, logoBox, edges = if (Logos.pale(logo)) listOf(0xFFFFFFFF.toInt() to edge, Cute.LAV_DARK to white)
+                else listOf(Cute.LAV to edge, 0xFFFFFFFF.toInt() to white),
                 shadow = 0x45783C64, shadowW = edge, sy = h * 0.009f)
             c.restore()
         } else {
@@ -250,8 +252,11 @@ class KawaiiTop(view: View) : TopPainter(view) {
             pills.add((if (total > 0L) PlayTime.totalText(total) else "New ♡") to Cute.PEACH)
         }
         var x = tx
-        for ((t, col) in pills) {
-            val label = Ui.ellipsize(t, pill, tx + maxW - x - ph)
+        for ((i, one) in pills.withIndex()) {
+            val (t, col) = one
+            // A long emulator name leaves room for the play time after it
+            val keep = if (i == 1 && pills.size == 3) pill.measureText(pills[2].first) + ph * 1.15f + 1f else 0f
+            val label = Ui.ellipsize(t, pill, tx + maxW - x - ph - keep)
             val pw = pill.measureText(label) + ph * 0.9f
             if (x + pw > tx + maxW + 1f) break
             r.set(x, y - ph / 2, x + pw, y + ph / 2)

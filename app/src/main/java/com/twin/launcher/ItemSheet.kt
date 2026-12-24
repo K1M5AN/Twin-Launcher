@@ -95,13 +95,13 @@ object SheetStyle {
         return w + size * 1.3f * (list.size - 1).coerceAtLeast(0)
     }
 
-    /** Key hints like [A] Select [B] Back, ending at [right]. Returns where they start. */
-    fun hints(c: Canvas, list: List<Pair<String, String>>, right: Float, cy: Float, size: Float, t: Paint, p: Paint): Float {
+    /** Key hints like [A] Select [B] Back, ending at [right]. [page]: on the look's background, not on a card. Returns where they start. */
+    fun hints(c: Canvas, list: List<Pair<String, String>>, right: Float, cy: Float, size: Float, t: Paint, p: Paint, page: Boolean = false): Float {
         val start = right - hintsWidth(list, size, t)
         var x = start
         for ((k, l) in list) {
             val kw = keyW(k, size, t)
-            p.color = Palette.text()
+            p.color = if (page) Palette.pageText() else Palette.text()
             val r = if (board) size * 0.25f else size * 0.85f
             c.drawRoundRect(x, cy - size * 0.85f, x + kw, cy + size * 0.85f, r, r, p)
             if (k == "✥") {
@@ -113,12 +113,12 @@ object SheetStyle {
                 c.drawRoundRect(kx - a, cy - th, kx + a, cy + th, th * 0.5f, th * 0.5f, p)
                 c.drawRoundRect(kx - th, cy - a, kx + th, cy + a, th * 0.5f, th * 0.5f, p)
             } else {
-                t.typeface = face(2); t.textSize = size * 0.86f; t.color = Palette.card()
+                t.typeface = face(2); t.textSize = size * 0.86f; t.color = if (page) Palette.pageKey() else Palette.card()
                 Ui.textCentered(c, k, x + kw / 2, cy, t)
             }
             x += kw + size * 0.35f
             val lw = labelW(l, size, t)
-            t.color = Palette.subText()
+            t.color = if (page) Palette.pageSubText() else Palette.subText()
             Ui.textLeft(c, label(l), x, cy, t)
             x += lw + size * 1.3f
         }
@@ -174,6 +174,7 @@ class ItemSheetView(ctx: Context) : TouchCanvasView(ctx) {
     private var build: (() -> SheetPage?)? = null
     private var sub: (() -> SheetPage?)? = null
     private var subFrom: String? = null
+    private var subScroll = 0f
     val isOpen get() = visibility == VISIBLE
     private val back = BackdropDrawable().apply { wallpaper = false }
     private val card = RectF()
@@ -209,8 +210,8 @@ class ItemSheetView(ctx: Context) : TouchCanvasView(ctx) {
     }
 
     /** A page inside (the emulator list): B comes back. */
-    fun openSub(page: () -> SheetPage?) { subFrom = focusId; sub = page; scrollY = 0f; ringOn(null); invalidate() }
-    private fun closeSub() { sub = null; scrollY = 0f; ringOn(subFrom); invalidate() }
+    fun openSub(page: () -> SheetPage?) { subFrom = focusId; subScroll = glide.settled(scrollY); glide.stop(); sub = page; scrollY = 0f; ringOn(null); invalidate() }
+    private fun closeSub() { glide.stop(); sub = null; scrollY = subScroll; ringOn(subFrom); invalidate() }
     /** Back from the page inside (an emulator was picked). */
     fun backFromSub() { if (sub != null) closeSub() }
     /** Another page inside instead of this one (B still comes back to where the first one was opened). */
@@ -519,7 +520,7 @@ object ItemSheets {
             else sys?.let { chips += Triple(it.short, it.color, false) }
             val total = PlayTime.total(item.key)
             val last = PlayTime.last(item.key)
-            chips += Triple(if (total > 0) "Played " + PlayTime.totalText(total) + (if (last > 0) " · " + PlayTime.lastText(last) else "") else "Not played yet", null, false)
+            chips += Triple(if (total > 0) "Played " + PlayTime.inText(total) + (if (last > 0) " · " + PlayTime.lastText(last) else "") else "Not played yet", null, false)
             if (st.isFavorite(item)) chips += Triple("★ Favorite", null, true)
             Triple(if (g.isApp) (if (g.appKind == "PC") "Windows game" else "Android game") else sys?.name ?: "Game", chips,
                 { c: Canvas, r: RectF -> TileDraw.game(c, g, r, r.width() * 0.2f, badge = false, title = false) })
@@ -556,7 +557,9 @@ object ItemSheets {
             quick += SheetQuick(if (fav) "starF" else "star", "Favorite", on = fav, stay = true) { st.toggleFavorite(item) }
         }
         // Move / Edit layout: the same rules as before (Free style: both; Scroll / Pages: Move in My order, Edit layout)
-        val move: (() -> Unit)? = if (FreeGrid.canEdit() || st.canMove()) ({ st.startMoving() }) else null
+        // (Only the selected tile can be moved: not this one once it left the list, like a game taken out of Favorites here)
+        val here = st.selectedItem()?.key == item.key
+        val move: (() -> Unit)? = if (here && (FreeGrid.canEdit() || st.canMove())) ({ st.startMoving() }) else null
         val edit: (() -> Unit)? = if (FreeGrid.canEdit() || FreeGrid.flowAllowed()) ({ FreeGrid.startEditing() }) else null
         when (item) {
             is GameItem -> {
@@ -567,7 +570,13 @@ object ItemSheets {
                 RaSheets.section(ctx, item)?.let { secs += it }
                 secs += SheetSection("PICTURES", listOf(
                     SheetRow("image", "Box art, background & logo", nav = true) { Picker.open(ctx, g) },
-                    SheetRow("frame", "Move the top picture", nav = true) { Framing.start(g) },
+                    SheetRow("frame", "Move the top picture", nav = true) {
+                        val none = !g.isApp && ArtKind.entries.none { it != ArtKind.LOGO && Art.has(g, it) } && !Art.hasLocal(g)
+                        if (none) Notes.show(ctx, "No picture to move yet: choose its box art first")
+                        else if (ctx is MainActivity && PreviewView.shown == null)
+                            Notes.show(ctx, "The top screen shows your games now. Do this when they're on the bottom screen", long = true)
+                        else Framing.start(g)
+                    },
                 ) + listOfNotNull(
                     // Only when it changes something (a framed top style, and both pictures)
                     if (!Framing.boxChoiceUseful(g)) null
@@ -593,7 +602,7 @@ object ItemSheets {
                 }
                 sys?.let { s ->
                     val grouped = st.isGrouped(s.id)
-                    rows += SheetRow("folder", "All ${s.short} games in a folder", on = grouped) { st.setGrouped(s.id, !grouped) }
+                    rows += SheetRow("folder", "All ${s.short} games in a folder", on = grouped) { st.setGrouped(s.id, !grouped, (item as? GameItem)?.game) }
                 }
                 // Its own Now playing screen (two screens: it's changed down here), or the default
                 if (NowPlayingEditView.current != null) {
@@ -617,7 +626,7 @@ object ItemSheets {
                 val rows = ArrayList<SheetRow>()
                 rows += SheetRow("image", "Change icon", nav = true) { Menus.folderIcon(ctx, sys) }
                 rows += SheetRow("wall", "Top screen background", nav = true) { Menus.background(ctx, item) }
-                if (sys.emus.isNotEmpty()) rows += SheetRow("pad", "Emulator", value = st.emuFor(sys)?.name ?: "none installed", nav = true, stay = true) {
+                if (sys.emus.isNotEmpty() && item.needsEmu) rows += SheetRow("pad", "Emulator", value = st.emuFor(sys)?.name ?: "none installed", nav = true, stay = true) {
                     Menus.sheet?.openSub { emuPage(ctx, item, sys) }
                 }
                 // Off: the games come out of the folder (and this folder is gone, so the options close)
@@ -632,7 +641,7 @@ object ItemSheets {
                 }
                 if (twoScreens(ctx)) {
                     // The other screen than where "Open" goes
-                    quick += if (toBottom) SheetQuick("top", "Top screen") { Launch.app(ctx, app, smart = false) }
+                    quick += if (toBottom) SheetQuick("top", "Top screen") { Launch.appOnTop(ctx, app) }
                              else SheetQuick("bottom", "Bottom screen") { Launch.appOnBottom(ctx, app) }
                 }
                 val inGames = st.isGameApp(app)

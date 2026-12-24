@@ -17,7 +17,7 @@
     <!-- See which emulators are installed. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- Twin keyboard (optional): it shows on the bottom screen over the app there ("Display over other apps").
-         Android asks you in Settings; only the keyboard uses it. -->
+         Android asks you in Settings. Also used while a Windows game plays next to another app (see FrontWatch). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Needed on Android 11+ to see the list of installed apps/games. -->
@@ -37,6 +37,7 @@
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -63,7 +64,9 @@
         <!-- Bottom screen: touch panel. Also offered to Android as the home for secondary screens,
              so the Home button on the bottom screen comes back here.
              Must NOT be singleTask/singleInstance: Android refuses those as a second-screen home and
-             falls back to the stock launcher ("Search apps" screen). -->
+             falls back to the stock launcher ("Search apps" screen).
+             stateNotNeeded: if Android stops Twin while this shows (low memory behind a game), it comes back; without it
+             Android puts the stock launcher here. -->
         <activity
             android:name=".BottomActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
@@ -71,6 +74,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
+            android:stateNotNeeded="true"
             android:taskAffinity="com.twin.launcher.bottom">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -78,6 +82,46 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- While a Windows game plays: a black bottom screen in a tiny process of its own, drawn without the graphics chip
+             (see Rest.kt). The rest of Twin is then in the background, like any home screen: Android can take its memory.
+             stateNotNeeded: if Android ever stops it, only it starts again, not all of Twin under it. -->
+        <activity
+            android:name=".RestActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:hardwareAccelerated="false"
+            android:process=":rest"
+            android:resizeableActivity="true"
+            android:stateNotNeeded="true"
+            android:taskAffinity="com.twin.launcher.bottom"
+            android:theme="@style/Theme.Twin.Rest" />
+        <!-- Nothing to see: starts on the top screen and is gone at once, so the game up there is the app in front again
+             (see FrontActivity in Rest.kt). Twice: Twin's own, and the black screen's (its process may be the only one left). -->
+        <activity
+            android:name=".FrontActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:stateNotNeeded="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <activity
+            android:name=".RestFrontActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:process=":rest"
+            android:stateNotNeeded="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- An app next to a Windows game on the bottom screen: gives the game its place in front back after each touch on that
+             app (see FrontWatch in Rest.kt). Only with "Display over other apps"; not visible to other apps. -->
+        <service
+            android:name=".FrontWatch"
+            android:exported="false"
+            android:process=":rest" />
+
         <!-- "Add to home screen" from other apps (Winlator games, Chrome …): Twin takes the shortcut.
              Own task, no window of its own, so you stay in the app you came from. -->
         <activity

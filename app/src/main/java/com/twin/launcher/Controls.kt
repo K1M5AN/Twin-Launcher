@@ -33,18 +33,28 @@ object Controls {
 
     /** Returns true if the key was used. */
     fun onKeyDown(ctx: Context, keyCode: Int, event: KeyEvent): Boolean {
+        // The volume (and other buttons that aren't the controller's) stays Android's, whatever is open
+        if (event.isSystem && keyCode != KeyEvent.KEYCODE_BACK) return false
         val st = LauncherState
         val first = event.repeatCount == 0
+        GameMode.used()
+        if (NowPlaying.pill) NowPlaying.activity()      // (your games stay while you use what's open over them)
 
+        // One of Twin's small windows shows (a text box, a slider …), on either screen: it gets every button
+        if (Dialogs.key(keyCode, event)) return true
         // Pop-up menu / art picker open: they get every button.
         if (Menus.isOpen) return Menus.handleKey(keyCode, first)
         // Changing the Now playing screen: every button belongs to that
-        if (NowPlaying.editing) NowPlayingEditView.current?.let { return it.key(keyCode, first) }
+        if (NowPlaying.editing && !st.bottomBusy) NowPlayingEditView.current?.let { return it.key(keyCode, first) }
         // Now playing on the bottom screen: any button shows your games (and does nothing else) – unless your achievements
         // are open over it (its Achievements widget, tapped): they get the buttons (B / Y close them)
         if (NowPlaying.showing) {
             NowPlayingView.current?.achList?.takeIf { it.isOpen }?.let { NowPlaying.activity(); return it.key(keyCode, first) }
-            if (first) NowPlaying.wake()
+            if (first) {
+                if (keyCode == KeyEvent.KEYCODE_BUTTON_L2) lastTrigger[0] = SystemClock.uptimeMillis()     // (the same press can also come as a trigger)
+                if (keyCode == KeyEvent.KEYCODE_BUTTON_R2) lastTrigger[1] = SystemClock.uptimeMillis()
+                NowPlaying.wake()
+            }
             return true
         }
         NowPlaying.activity()
@@ -166,8 +176,8 @@ object Controls {
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_SELECT -> {
-                // Quick favorite (not for widgets)
-                if (first && !FreeGrid.widgetSelected()) st.selectedItem()?.let { st.toggleFavorite(it); Sounds.fav() }
+                // Quick favorite (not for widgets and folders)
+                if (first && !FreeGrid.widgetSelected()) st.selectedItem()?.let { if (it !is FolderItem) { st.toggleFavorite(it); Sounds.fav() } }
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
@@ -208,6 +218,8 @@ object Controls {
         if (now - lastTrigger[k] < 250) return       // some pads send both a button and a trigger
         lastTrigger[k] = now
         if (st.optionsOpen || st.moving || FreeGrid.editing || FreeGrid.fedit != null || FreeGrid.fcarry != null) return
+        // (Something is open over the dock: the ring doesn't go there behind it)
+        if (Dialogs.isOpen || Menus.isOpen || Picker.isOpen || Framing.active || NowPlaying.showing || (NowPlaying.editing && !st.bottomBusy)) return
         val dock = DockView.current
         when (st.zone) {
             LauncherState.Zone.DOCK -> {
@@ -422,5 +434,5 @@ object Controls {
     }
 
     fun onKeyUp(keyCode: Int): Boolean =
-        keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_BUTTON_B
+        KeyboardPanel.padKeyUp(keyCode) || keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_BUTTON_B
 }

@@ -216,7 +216,8 @@ class KbState {
         return when (k.kind) {
             KbLayout.Kind.CH, KbLayout.Kind.SPACE -> {
                 val raw = if (k.kind == KbLayout.Kind.SPACE) ' ' else k.label[0]
-                val c = if (shift > 0 && raw.isLetter()) raw.uppercaseChar() else raw
+                // (Caps with Ctrl / Alt: Ctrl + A stays Ctrl + A; only Shift itself adds Shift)
+                val c = if (raw.isLetter() && (shift == 1 || (shift > 1 && mods == 0))) raw.uppercaseChar() else raw
                 used()
                 Out.Text(c, mods, if (mods != 0) prefix + (if (c == ' ') "Space" else c.uppercaseChar().toString()) else "")
             }

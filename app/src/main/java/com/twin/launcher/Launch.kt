@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.Display
@@ -19,17 +20,29 @@ object Launch {
 
     private val MULTI_FILE = setOf("cue", "gdi", "m3u", "ccd", "toc", "mds")
 
+    /** Android's folder picker opened instead of the game (see [askAccessFirst]). */
+    private var asking = false
+
     /** Opens right away. For the animated version (Play button on the top screen) use LauncherState.play. */
     fun item(ctx: Context, item: Item): Boolean {
+        Rest.before(ctx, item)          // (a Windows game: Twin's bottom screen steps aside)
         val ok = when (item) {
             is AppItem -> app(ctx, item.app)
             is GameItem -> game(ctx, item.game)
             is FolderItem -> false          // folders open (LauncherState.play), they don't launch
         }
+        if (asking) { asking = false; Rest.failed(); return true }      // (the game starts after it, from here again)
+        if (!ok) Rest.failed()
         if (ok) LauncherState.recordPlayed(item)
         if (ok && item is GameItem) NowPlaying.started(item.game)     // the bottom screen: Now playing
         if (ok && item is GameItem) Art.gameStarted()                 // 3/4 of the pictures in memory go back
         return ok
+    }
+
+    /** "Open on top screen": there, even when a game or another app is up there already. */
+    fun appOnTop(ctx: Context, e: AppEntry): Boolean {
+        Rest.before(ctx, AppItem(e), smart = false)
+        return app(ctx, e, smart = false).also { if (!it) Rest.failed() }
     }
 
     /** True when tapping this app now would put it on the bottom screen (the top one is in use). */
@@ -94,6 +107,15 @@ object Launch {
             toast(ctx, "Make Twin your home screen to open shortcuts (Settings → Home & system)")
             return false
         }
+        val now = SystemClock.elapsedRealtime()
+        val waiting = leftStarting && "${e.pkg}/$id" == lastShortcut && now - lastShortcutAt < 30 * 60_000L
+        leftStarting = false
+        if (waiting && displayId == Display.DEFAULT_DISPLAY && isGameNative(ctx, e.pkg)) {
+            val i = ctx.packageManager.getLaunchIntentForPackage(e.pkg)
+            if (i != null && onTop(ctx, i, quiet = true)) return true
+        }
+        lastShortcut = "${e.pkg}/$id"
+        lastShortcutAt = now
         val user = android.os.Process.myUserHandle()
         val opts = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
         return try {
@@ -104,6 +126,21 @@ object Launch {
             gone(ctx, e)
         }
     }
+
+    /** The shortcut started last, and when. */
+    private var lastShortcut: String? = null
+    private var lastShortcutAt = 0L
+    /**
+     * Home was pressed while that game was still starting. GameNative then goes on where it was when its own window comes
+     * back, but started a second time in that state it waits forever ("Launching game…"): see [shortcut].
+     */
+    private var leftStarting = false
+
+    /** Home, pressed in a game or app on the top screen, brought Twin back. */
+    fun leftWithHome() { leftStarting = lastShortcut != null && SystemClock.elapsedRealtime() - lastShortcutAt < 45_000L }
+
+    private fun isGameNative(ctx: Context, pkg: String) =
+        listOf(pkg, appName(ctx, pkg)).any { n -> n.lowercase().filter { it.isLetterOrDigit() }.let { "gamenative" in it || "pluvia" in it } }
 
     private fun gone(ctx: Context, e: AppEntry): Boolean {
         toast(ctx, "“${e.label}” can't be opened any more – add it again from ${appName(ctx, e.pkg)}")
@@ -135,7 +172,7 @@ object Launch {
             toast(ctx, "No ${sys.short} emulator found. Press Y → Emulator → Other app… to pick yours.")
             return false
         }
-        if (askAccessFirst(ctx, first, g)) return true
+        if (askAccessFirst(ctx, first, g)) { asking = true; return true }
         for (e in listOf(first) + emus.filter { it.id != first.id }) {
             try {
                 startEmu(ctx, e, g)
@@ -173,7 +210,7 @@ object Launch {
                 RomAccess.decline(dir)     // don't ask again for now: open it the other way
                 if (granted) toast(host, "That folder doesn't hold this game – pick its games folder in Settings → Emulators")
             }
-            game(host, g)
+            item(host, GameItem(g))
         }
     }
 
@@ -216,7 +253,7 @@ object Launch {
      * says no, the same game is offered the next way (with / without a file type, then file://).
      */
     private fun startEmu(ctx: Context, e: Emu, g: Game) {
-        if (e.custom) { startCustom(ctx, e, g); return }
+        if (e.custom) { startCustom(ctx, e, g); LauncherState.lastTopPkg = e.pkg; return }
         val f = romFor(e, g)
         val multi = f.extension.lowercase() in MULTI_FILE
         val saf = if (e.raCore == null) RomAccess.find(ctx, f) else null
@@ -373,18 +410,18 @@ object Launch {
     }
 
     fun appInfo(ctx: Context, e: AppEntry) {
-        onTop(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${e.pkg}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        onFree(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${e.pkg}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Android's "Default home app" page, to make Twin the home screen. */
     fun homeSettings(ctx: Context) {
-        if (!onTop(ctx, Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), quiet = true)) {
-            onTop(ctx, Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (!onFree(ctx, Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), quiet = true)) {
+            onFree(ctx, Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
     fun ownAppInfo(ctx: Context) {
-        onTop(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        onFree(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** A web page in the browser: on the top screen, or on the bottom one while a game or app is up top (see [onFree]). */
@@ -401,8 +438,8 @@ object Launch {
     }
 
     /**
-     * A web page (or the store) opened from Twin: on the top screen, or on the bottom screen while a game or app is up
-     * there (like apps, see [opensOnBottom]), so the game isn't covered.
+     * A web page, the store or one of Android's own pages opened from Twin: on the top screen, or on the bottom screen
+     * while a game or app is up there (like apps, see [opensOnBottom]), so the game isn't covered.
      */
     private fun onFree(ctx: Context, i: Intent, quiet: Boolean = false): Boolean {
         val st = LauncherState
@@ -417,20 +454,20 @@ object Launch {
     }
 
     fun settings(ctx: Context) {
-        onTop(ctx, Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        onFree(ctx, Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Twin keyboard, step 1: Android's list of keyboards, to turn it on. */
     fun keyboardSettings(ctx: Context) {
-        onTop(ctx, Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        onFree(ctx, Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Twin keyboard, step 2: "Display over other apps" for Twin (so it can show over an app on the bottom screen). */
     fun overlaySettings(ctx: Context) {
         val own = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (!onTop(ctx, own, quiet = true)) {
-            onTop(ctx, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (!onFree(ctx, own, quiet = true)) {
+            onFree(ctx, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -438,8 +475,8 @@ object Launch {
     fun requestFileAccess(ctx: Context) {
         val own = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (!onTop(ctx, own, quiet = true)) {
-            onTop(ctx, Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (!onFree(ctx, own, quiet = true)) {
+            onFree(ctx, Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -447,8 +484,8 @@ object Launch {
     fun requestUsageAccess(ctx: Context) {
         val own = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (!onTop(ctx, own, quiet = true)) {
-            onTop(ctx, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (!onFree(ctx, own, quiet = true)) {
+            onFree(ctx, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 

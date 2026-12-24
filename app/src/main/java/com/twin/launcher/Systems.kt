@@ -339,6 +339,8 @@ object Systems {
     )
 
     val byId: Map<String, GameSystem> = all.associateBy { it.id }
+    /** The packages of all the emulators Twin knows. */
+    val emuPkgs: Set<String> by lazy { all.flatMapTo(HashSet()) { s -> s.emus.map { it.pkg } } }
     val order: Map<String, Int> = all.withIndex().associate { it.value.id to it.index }
 
     private val byFolder: Map<String, GameSystem> = HashMap<String, GameSystem>().apply {

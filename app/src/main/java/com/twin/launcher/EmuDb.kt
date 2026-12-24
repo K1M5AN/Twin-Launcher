@@ -425,7 +425,6 @@ object EmuDb {
             Emu("RetroArch · fixNES", "com.retroarch.ra32", RA_ACT, MAIN, Rom.NONE, raCore = "fixnes"),
             Emu("NesEmu", "com.explusalpha.NesEmu", "com.imagine.BaseActivity", "android.intent.action.VIEW", Rom.PROVIDER, null, flags = Intent.FLAG_ACTIVITY_NO_HISTORY),
             Emu("NES", "com.androidemu.nes", ".EmulatorActivity", "android.intent.action.VIEW", Rom.PROVIDER, null, flags = Intent.FLAG_ACTIVITY_NO_HISTORY),
-            Emu("RetroArch · Nestopia", "com.retroarch.ra32", RA_ACT, MAIN, Rom.NONE, raCore = "nestopi"),
             Emu("Nes.Emu", "com.explusalpha.NesEmu", "com.imagine.BaseActivity", "android.intent.action.VIEW", Rom.PROVIDER, "application/zip"),
             Emu("Nes Emu", "com.androidemu.nes", ".EmulatorActivity", "android.intent.action.VIEW", Rom.PROVIDER, null, flags = Intent.FLAG_ACTIVITY_NO_HISTORY),
         )

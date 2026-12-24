@@ -108,6 +108,7 @@ object Sgdb {
     fun matchedId(g: Game): Int? = store.matches[g.key]?.id?.takeIf { it > 0 }
     fun matchedName(g: Game): String = store.matches[g.key]?.name ?: ""
     fun rememberMatch(g: Game, hit: Hit) {
+        if (store.matches[g.key]?.id != hit.id) forgetSearch(g)     // ("not found" / "no picture" were about another game)
         store.matches[g.key] = Db.Match(hit.id, hit.name)
         Db.putMatch(g.key, hit.id, hit.name)
     }
@@ -159,7 +160,8 @@ object Sgdb {
     }
 
     /** Pictures of one kind for a SteamGridDB game, best first. */
-    fun assets(gameId: Int, kind: ArtKind): List<Grid> = assetsOrNull(gameId, kind) ?: emptyList()
+    fun assets(gameId: Int, kind: ArtKind): List<Grid> =
+        assetsOrNull(gameId, kind) ?: throw ApiError("SteamGridDB is busy, try again later")
 
     /** Like [assets], but null when SteamGridDB couldn't answer (busy, server error): that is not "no pictures". */
     private fun assetsOrNull(gameId: Int, kind: ArtKind): List<Grid>? {
@@ -276,14 +278,7 @@ object Sgdb {
                 post()
                 var error: String? = null
                 for (g in todo) {
-                    if (stop) break
-                    // A game or app is on the top screen: no downloads or picture work while you play
-                    if (LauncherState.topBusy) {
-                        paused = true; post()
-                        while (!stop && LauncherState.topBusy) Thread.sleep(1000)
-                        paused = false; post()
-                        if (stop) break
-                    }
+                    if (!waitForTop()) break
                     try {
                         if (scrapeOne(g, kinds)) found++ else addMissed(g.key)
                     } catch (e: ApiError) {
@@ -300,13 +295,22 @@ object Sgdb {
                 main.post {
                     running = false
                     paused = false
-                    message = error ?: if (stop) "Stopped – $found games updated" else "Done – $found games updated"
+                    message = error ?: (if (stop) "Stopped – " else "Done – ") + counted(found, "game") + " updated"
                     LauncherState.refreshUi()
                 }
             }
         }
 
         fun stop() { stop = true }
+
+        /** A game or app is on the top screen: no downloads or picture work while you play. False: stopped meanwhile. */
+        private fun waitForTop(): Boolean {
+            if (!LauncherState.topBusy) return !stop
+            paused = true; post()
+            while (!stop && LauncherState.topBusy) Thread.sleep(1000)
+            paused = false; post()
+            return !stop
+        }
 
         /** The count only shows in Settings: just that is drawn again (not both screens after every game). */
         private fun post() = main.post { OptionsView.host?.invalidate() }
@@ -325,12 +329,12 @@ object Sgdb {
                 hit.id
             }
             for (kind in kinds) {
-                if (stop) break
+                if (!waitForTop()) break            // (a game may have started since the last picture)
                 if (hasNoPic(g, kind) || Art.has(g, kind)) continue
                 val list = assetsOrNull(id, kind) ?: continue          // couldn't ask (busy): try again next time
-                val pick = list.firstOrNull()
-                if (pick == null) { addNoPic(g, kind); continue }     // really none: remembered, not asked again
-                runCatching { Art.save(g, kind, download(pick.url)) }
+                if (list.isEmpty()) { addNoPic(g, kind); continue }   // really none: remembered, not asked again
+                // (None of them can be used: remembered too. A download that failed is tried again next time)
+                if (runCatching { saveBest(g, kind, list) }.getOrNull() == false) addNoPic(g, kind)
                 Thread.sleep(150)
             }
             return true
@@ -341,10 +345,17 @@ object Sgdb {
             var n = 0
             for (kind in ArtKind.entries) {
                 if (Art.has(g, kind)) continue
-                val pick = assets(id, kind).firstOrNull() ?: continue
-                if (runCatching { Art.save(g, kind, download(pick.url)) }.getOrDefault(false)) n++
+                val list = assetsOrNull(id, kind) ?: continue
+                if (runCatching { saveBest(g, kind, list) }.getOrDefault(false)) n++
             }
             return n
         }
+
+        /**
+         * Saves the best picture of [list]. One that can't be used (empty, not a picture): the next one, up to 4.
+         * (You picked one yourself while it was downloading: yours stays.)
+         */
+        private fun saveBest(g: Game, kind: ArtKind, list: List<Grid>): Boolean =
+            list.take(4).any { val bytes = download(it.url); Art.has(g, kind) || Art.save(g, kind, bytes) }
     }
 }

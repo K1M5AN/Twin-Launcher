@@ -292,7 +292,8 @@ object Ra {
     private fun consoles(g: Game): IntArray? {
         if (g.isApp) return null
         return when (g.system) {
-            "nes" -> intArrayOf(7)
+            // (Famicom Disk System games have a list of their own; a .zip can hold either)
+            "nes" -> when (g.ext) { "fds" -> intArrayOf(81, 7); "zip" -> intArrayOf(7, 81); else -> intArrayOf(7) }
             "snes" -> intArrayOf(3)
             "gb" -> intArrayOf(4, 6)
             "gbc" -> intArrayOf(6, 4)
@@ -347,6 +348,7 @@ object Ra {
             try {
                 val fresh = downloadList(console, k)
                 lists[console] = fresh
+                main.post { checked.clear() }          // (a new list: games it didn't know before are looked at again)
                 l = fresh
                 listFailAt.remove(console)
             } catch (e: Exception) {
@@ -653,6 +655,8 @@ object Ra {
             var bad = false
             try {
                 val text = get("API_GetGameInfoAndUserProgress.php", listOf("g" to "$id", "u" to u, "a" to "1"), k)
+                // (a game that's gone from RetroAchievements: an empty list instead of a game)
+                if (text.trim() == "[]") throw RaError("Not found on RetroAchievements", notFound = true)
                 val got = parseProgress(id, text, System.currentTimeMillis())
                 // (Signed out, or in as someone else, while it was asked: not yours, so not kept)
                 if (signedIn && who == u) {
@@ -711,7 +715,8 @@ object Ra {
         val list = ArrayList<Ach>()
         fun add(a: JSONObject) {
             list += Ach(a.optInt("ID", 0), str(a, "Title"), str(a, "Description"), a.optInt("Points", 0), str(a, "BadgeName"),
-                a.optInt("DisplayOrder", 0), str(a, "DateEarned"), str(a, "DateEarnedHardcore"), str(a, "type"))
+                a.optInt("DisplayOrder", 0), str(a, "DateEarned"), str(a, "DateEarnedHardcore"),
+                str(a, "Type").ifEmpty { str(a, "type") })
         }
         // (An object keyed by the achievements' ids; with none, PHP sends an empty list)
         when (val a = o.opt("Achievements")) {

@@ -258,7 +258,7 @@ class GalaxyTop(view: View) : TopPainter(view) {
             val bottom = y + h * 0.045f
             logoBox.set(tx, bottom - lh, tx + lw, bottom)
             Logos.draw(c, logo, logoBox, (255 * a).toInt(),
-                edges = if (Space.tone == Tone.LIGHT) listOf(0xFF2C1E60.toInt() to h * 0.003f) else emptyList())
+                edges = if (Space.tone == Tone.LIGHT) listOf(0xFF2C1E60.toInt() to h * 0.003f) else Logos.edgeOn(logo, Space.BG, h * 0.003f))
         } else {
             if (Space.tone != Tone.LIGHT) title.setShadowLayer(h * 0.012f, 0f, 0f, 0xAA000000.toInt())
             fullName(c, item.title, title, tx, y, maxW)          // always in full: smaller, or two lines
@@ -276,14 +276,14 @@ class GalaxyTop(view: View) : TopPainter(view) {
         }.uppercase()
         mono.color = alpha(Space.LAVENDER, a)
         val orbit = when {
-            emu == null -> "ORBIT: NO EMULATOR – PRESS Y"
+            emu == null -> "NO EMULATOR – PRESS Y"
             emu.isEmpty() -> ""
             else -> "  ·  ORBIT " + emu.uppercase()
         }
         val planetLine = "PLANET $sys"
         Ui.textLeft(c, Ui.ellipsize(planetLine, mono, maxW), tx, y, mono)
         if (orbit.isNotEmpty()) {
-            val ox = tx + mono.measureText(planetLine) + if (emu == null) h * 0.03f else 0f
+            val ox = tx + mono.measureText(planetLine) + if (emu == null) h * 0.02f else 0f
             mono.color = alpha(if (emu == null) Space.tone.pick(0xFFD84030.toInt(), 0xFFFF8A80.toInt(), 0xFFFF8A80.toInt()) else Space.LAVENDER, a)
             Ui.textLeft(c, Ui.ellipsize(orbit, mono, tx + maxW - ox), ox, y, mono)
         }

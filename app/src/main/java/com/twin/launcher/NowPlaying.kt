@@ -12,9 +12,11 @@ import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -34,14 +36,19 @@ import kotlin.math.sin
  *
  * A default layout for every game (each fills it with its own pictures): Settings → Home & system → While you play.
  * A game can have its own: Y on it → Now playing screen, or hold the screen while it plays; its Default button
- * puts it back on the default. It's laid out on a 1240 × 1080 screen (the Thor's bottom one).
+ * puts it back on the default. It's laid out on a 1240 × 1080 screen (the Thor's bottom one), wider or taller on a
+ * bottom screen of another shape (see [fit]).
  *
  * The background can be black, the game's own background, or a picture of yours from your files ([NpPictures]):
  * chosen in the default it is every game's, chosen in a game's own it is only that game's.
  */
 object NowPlaying {
-    const val W = 1240f
-    const val H = 1080f
+    /** The Thor's bottom screen: what everything on it is sized for. */
+    private const val THOR_W = 1240f
+    private const val THOR_H = 1080f
+    /** The screen it's laid out on, in px of its own: the Thor's, or that one made wider or taller (see [fit]). */
+    var W = THOR_W; private set
+    var H = THOR_H; private set
     private const val SPAN_MOVE_MS = 60_000L
     /** A game covers the top screen within this time after it's started, or it didn't open. */
     private const val COVER_MS = 30_000L
@@ -82,6 +89,27 @@ object NowPlaying {
         "name" to listOf(50f to 69f, 50f to 92f), "timer" to listOf(50f to 81f, 50f to 92f),
         "ach" to listOf(50f to 92f, 80f to 50f, 20f to 50f, 50f to 8f),
         "pic" to listOf(50f to 45f, 25f to 45f, 75f to 45f, 50f to 20f))
+
+    // ---------------------------------------------------------------- the screen's shape
+
+    /**
+     * Takes the shape of the bottom screen, so it fills that to its edges ([v] covers it): on one wider than the Thor's (4:3 …)
+     * it's laid out wider (1440 × 1080), on a narrower one taller, never smaller. Things keep their size, and their place in %
+     * of the screen. The Thor's own shape: always exactly its 1240 × 1080. Any other: the whole screen counts, not Twin's
+     * window (that can be smaller for a moment). On the top screen (no bottom one) it stays as it is.
+     */
+    fun fit(v: View) {
+        var w = v.width; var h = v.height
+        if (w * THOR_H != h * THOR_W) {
+            if ((v.display ?: return).displayId == Display.DEFAULT_DISPLAY) return
+            val b = v.context.getSystemService(WindowManager::class.java)?.maximumWindowMetrics?.bounds ?: return
+            w = b.width(); h = b.height()
+        }
+        if (w <= 0 || h <= 0) return
+        val wider = w * THOR_H >= h * THOR_W
+        W = if (wider) THOR_H * w / h else THOR_W
+        H = if (wider) THOR_H else THOR_W * h / w
+    }
 
     // ---------------------------------------------------------------- settings and the layout
 
@@ -309,6 +337,7 @@ object NowPlaying {
                 if (achievements) {
                     if (t - lastAction > max(dimAfter, ACH_IDLE_S) * 1000L) { achievements = false; dim = true; movedAt = t; LauncherState.refreshUi() }
                 }
+                else if (peek && idle && Dialogs.isOpen) lastAction = t       // (you're typing in one of Twin's small windows)
                 else if (peek && idle) { peek = false; dim = true; movedAt = t; LauncherState.refreshUi() }
                 else if (!peek && !dim && idle) { dim = true; movedAt = t; LauncherState.refreshUi() }
                 if (dim && burnIn && !layoutFor(game).empty && t - movedAt > SPAN_MOVE_MS) {
@@ -327,17 +356,20 @@ object NowPlaying {
     internal fun ensureTicking() { if (!ticking && (wanted || editing)) startTicking() }
 
     /** On, a game is running up there, and the bottom screen is ours. */
-    private val wanted get() = enabled && game != null && LauncherState.topBusy && !LauncherState.bottomBusy && NowPlayingView.current != null
+    private val wanted get() = enabled && game != null && LauncherState.topBusy && !LauncherState.bottomBusy && !Rest.on && NowPlayingView.current != null
     /** That, and the game is still the one up there (see [checkOnTop]). */
     val active get() = wanted && gameOnTop
     /** It covers the bottom screen right now. */
     val showing get() = active && !peek && !editing
+    /** Nothing to see on it: it's empty, or dimmed all the way. Then it's only black: nothing has to stay in memory for it. */
+    val black get() = showing && !achievements && ((dim && dimPct >= 100) || showsNothing(game))
     /** Your games are showing, with the "Playing" button. */
     val pill get() = active && peek && !editing
 
     /** A game ([g]) or an app (null) was just started on the top screen from Twin. */
     fun started(g: Game?) {
         val was = active
+        main.removeCallbacks(over)
         game = g
         startedAt = SystemClock.elapsedRealtime()
         peek = false; dim = false; achievements = false; dx = 0f; dy = 0f
@@ -349,9 +381,18 @@ object NowPlaying {
         if (was || active) LauncherState.refreshUi()     // the top screen was already covered: it changes now
     }
 
-    /** Twin's top screen is back (the game was closed or left). */
+    /**
+     * Twin's top screen is back (the game was closed or left): nothing of it shows from now on. The game is forgotten in a
+     * moment: some emulators open in steps, and Twin can show for an instant in between.
+     */
     fun ended() {
         if (game == null) return
+        main.removeCallbacks(over)
+        main.postDelayed(over, 300L)
+        LauncherState.refreshUi()
+    }
+    private val over = Runnable {
+        if (game == null || LauncherState.topBusy) return@Runnable
         game = null; peek = false; dim = false; achievements = false; gameOnTop = true
         LauncherState.refreshUi()
     }
@@ -407,12 +448,16 @@ object NowPlaying {
 
     /** The top screen got covered: it shows now, if a game was just started (not a picker opened much later). */
     fun topCovered() {
+        main.removeCallbacks(over)
         if (game == null) return
         if (SystemClock.elapsedRealtime() - startedAt > COVER_MS) { game = null; return }   // the game never came up
         lastAction = SystemClock.uptimeMillis()
         startTicking()
         LauncherState.refreshUi()
     }
+
+    /** When your games have been left alone for long enough (see [dimAfter]). */
+    internal val idleAt get() = lastAction + dimAfter * 1000L
 
     /** A touch or a button on the bottom screen while your games show: they stay a while longer. */
     fun activity() { lastAction = SystemClock.uptimeMillis() }
@@ -430,6 +475,7 @@ object NowPlaying {
         peek = false; dim = false; achievements = false
         lastAction = SystemClock.uptimeMillis()
         Sounds.ok()
+        if (Rest.again()) return         // (a Windows game: Twin steps aside again)
         LauncherState.refreshUi()
     }
 
@@ -473,7 +519,7 @@ object NowPlaying {
 
     /** Open the editor (on the bottom screen): the default ([forGame] null), or [forGame]'s own. */
     fun openEditor(ctx: Context, forGame: Game?) {
-        if (NowPlayingEditView.current == null) {
+        if (NowPlayingEditView.current == null || LauncherState.bottomBusy) {       // (another app is over it)
             Notes.show(ctx, "This is changed on the bottom screen"); return
         }
         val show = forGame ?: game ?: ((LauncherState.selectedItem() as? GameItem)?.game) ?: LauncherState.games.firstOrNull()
@@ -566,6 +612,15 @@ object NowPlaying {
         return Art.saved(g, ArtKind.HERO)
     }
 
+    /** Your own pictures (see [NpPictures]) that are on the bottom screen right now. */
+    fun pictures(): Set<String> {
+        val lay = if (editing) L else if (showing && !black) layoutFor(game) else return emptySet()
+        val out = HashSet<String>()
+        if (lay.gameBg && lay.custom.isNotEmpty()) out += lay.custom
+        for (t in lay.things) if (t.kind == "pic") out += t.text
+        return out
+    }
+
     /** Changing a game's own: back to the default (it follows the default again once you're done). */
     fun useDefault() {
         if (editFor == null) return
@@ -585,6 +640,7 @@ object NowPlaying {
         val t = Thing(kind + (++L.counter), kind, x, y, 1f, if (kind == "text") "Back soon!" else "")
         things += t
         sel = t.id; carry = false
+        if (kind == "battery") GameMode.look()        // (while a game plays the battery is only followed if it shows)
         val g = preview
         if (kind == "tall" && g != null && tallOf(g) == null) return g.title + " has no tall grid picture yet: its icon shows"
         if (kind == "ach" && g != null && !hasAchievements(g)) return "Shows only on games with achievements (here: an example)"
@@ -796,7 +852,7 @@ object NowPlaying {
         t.text = if (v == 0) ClockLooks.join(s, f) else "$s|$f|$v"
     }
 
-    /** Is ([lx], [ly]) (1240 × 1080 px) on [t], whose straight box is [box] (it's turned around its spot), with [pad] px round it? */
+    /** Is ([lx], [ly]) ([W] × [H] px) on [t], whose straight box is [box] (it's turned around its spot), with [pad] px round it? */
     fun onThing(t: Thing, box: RectF, lx: Float, ly: Float, pad: Float = 16f): Boolean {
         var px = lx; var py = ly
         if (t.rot != 0f) {
@@ -864,6 +920,8 @@ object NowPlaying {
         if (lay.things.none { it.kind == "battery" }) return false
         return lightOn(edit) || SystemClock.uptimeMillis() - SysStatus.batteryAt < SysStatus.POP_MS
     }
+    /** The battery is on the bottom screen right now. */
+    val wantsBattery get() = if (editing) showsBattery(null, true) else showing && !black && showsBattery(game, false)
     /** [g]'s screen (or the one being changed) shows the battery. */
     fun showsBattery(g: Game?, edit: Boolean) = (if (edit) L else layoutFor(g)).things.any { it.kind == "battery" }
 
@@ -873,7 +931,7 @@ object NowPlaying {
 
     /**
      * Draws it into [r] for game [g] (its layout; in the editor, the one being changed): black, the background,
-     * then the things. [boxes] gets each thing's box (in 1240 × 1080 px), for the editor. [edit] draws the
+     * then the things. [boxes] gets each thing's box (in [W] × [H] px), for the editor. [edit] draws the
      * editor's marks and no dimming.
      */
     fun draw(c: Canvas, r: RectF, g: Game, edit: Boolean, boxes: MutableMap<String, RectF>? = null) {
@@ -1241,7 +1299,7 @@ class NowPlayingView(ctx: Context) : View(ctx), LauncherState.Listener {
     /** Where your achievements show when its Achievements widget is tapped (an options card of its own, over it). */
     var achList: ItemSheetView? = null
     private val box = RectF()
-    /** Where each thing was drawn last (1240 × 1080 px): what a tap is on. */
+    /** Where each thing was drawn last (in its own px, see [NowPlaying.W]): what a tap is on. */
     private val boxes = HashMap<String, RectF>()
     private val main = Handler(Looper.getMainLooper())
     /** A finger is down (a touch shows your games when it lifts). */
@@ -1253,11 +1311,11 @@ class NowPlayingView(ctx: Context) : View(ctx), LauncherState.Listener {
     private var downX = 0f
     private var downY = 0f
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
-    private val hold = Runnable { holding = false; touching = false; NowPlaying.openEditor(context, NowPlaying.game) }
+    private val hold = Runnable { holding = false; touching = false; if (NowPlaying.showing) NowPlaying.openEditor(context, NowPlaying.game) }
     /** Every second (clock, timer) – not while your achievements cover it: nothing of it shows then, so it isn't drawn for nothing. */
     private val tick: () -> Unit = {
         // (Also once more after something went, so it never stays on the screen)
-        if (visibility == VISIBLE && achList?.isOpen != true && (drawn || !NowPlaying.showsNothing(NowPlaying.game))) invalidate()
+        if (visibility == VISIBLE && achList?.isOpen != true && (drawn || !NowPlaying.black)) invalidate()
     }
     /** The last frame showed something (not just black). */
     private var drawn = false
@@ -1266,16 +1324,21 @@ class NowPlayingView(ctx: Context) : View(ctx), LauncherState.Listener {
     private val batteryChanged: () -> Unit = { if (visibility == VISIBLE && NowPlaying.showsBattery(NowPlaying.game, edit = false)) invalidate() }
     /** The charging light's next step (one at a time). */
     private val frame = Runnable { invalidate() }
+    /** The game's pictures it shows (see [Art.keepers]). */
+    private val keys = ArrayList<String>()
+    private val keeper: (ArrayList<String>) -> Unit = { if (windowVisibility == VISIBLE && isShown && !NowPlaying.black) it.addAll(keys) }
 
     init { visibility = GONE }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow(); current = this
         LauncherState.addListener(this); NowPlaying.listeners += tick; Art.listeners.add(artListener); SysStatus.addListener(batteryChanged); sync()
+        Art.keepers.add(keeper)
     }
     override fun onDetachedFromWindow() {
         if (current === this) current = null
         LauncherState.removeListener(this); NowPlaying.listeners -= tick; Art.listeners.remove(artListener); SysStatus.removeListener(batteryChanged)
+        Art.keepers.remove(keeper)
         main.removeCallbacks(hold)
         removeCallbacks(frame)
         super.onDetachedFromWindow()
@@ -1300,6 +1363,11 @@ class NowPlayingView(ctx: Context) : View(ctx), LauncherState.Listener {
         invalidate()
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        NowPlaying.fit(this)
+    }
+
     override fun onDraw(c: Canvas) {
         c.drawColor(0xFF000000.toInt())
         removeCallbacks(frame)
@@ -1307,11 +1375,14 @@ class NowPlayingView(ctx: Context) : View(ctx), LauncherState.Listener {
         val g = NowPlaying.game ?: return
         if (NowPlaying.layoutFor(g).empty) return
         if (achList?.isOpen == true) return       // (your achievements cover all of it: nothing is drawn under them)
+        if (NowPlaying.black) { boxes.clear(); keys.clear(); return }       // (dimmed all the way: only black, no picture is loaded for it)
         box.set(0f, 0f, width.toFloat(), height.toFloat())
         boxes.clear()
-        NowPlaying.draw(c, box, g, edit = false, boxes = boxes)
+        keys.clear()
+        Art.noting = keys
+        try { NowPlaying.draw(c, box, g, edit = false, boxes = boxes) } finally { Art.noting = null }
         drawn = boxes.isNotEmpty() || NowPlaying.layoutFor(g).gameBg
-        if (NowPlaying.batteryMoving(g, edit = false)) postDelayed(frame, 33)       // ~30 a second, only while it moves
+        if (NowPlaying.batteryMoving(g, edit = false)) postDelayed(frame, 28)       // 30 a second, only while it moves
     }
 
     /** ([x], [y]) is on the Achievements widget (as it was drawn last). */
@@ -1352,11 +1423,14 @@ class NowPlayingPillView(ctx: Context) : View(ctx), LauncherState.Listener {
     private val tp = Ui.textPaint(bold = true)
     private var down = false
     private val tick: () -> Unit = { if (visibility == VISIBLE) invalidate() }
+    /** The game's picture on it (see [Art.keepers]). */
+    private val keys = ArrayList<String>()
+    private val keeper: (ArrayList<String>) -> Unit = { if (windowVisibility == VISIBLE && isShown) it.addAll(keys) }
 
     init { visibility = GONE }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); LauncherState.addListener(this); NowPlaying.listeners += tick; sync() }
-    override fun onDetachedFromWindow() { LauncherState.removeListener(this); NowPlaying.listeners -= tick; super.onDetachedFromWindow() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); LauncherState.addListener(this); NowPlaying.listeners += tick; Art.keepers.add(keeper); sync() }
+    override fun onDetachedFromWindow() { LauncherState.removeListener(this); NowPlaying.listeners -= tick; Art.keepers.remove(keeper); super.onDetachedFromWindow() }
     override fun onStyleChanged() = sync()
 
     private fun sync() {
@@ -1383,7 +1457,10 @@ class NowPlayingPillView(ctx: Context) : View(ctx), LauncherState.Listener {
         c.drawRoundRect(pill, r, r, p)
         val ic = 60 * s
         val icx = pill.left + 14 * s + ic / 2
+        keys.clear()
+        Art.noting = keys
         val pic = Art.tile(g)
+        Art.noting = null
         if (pic != null) {
             c.save()
             val cp = Path(); cp.addCircle(icx, pill.centerY(), ic / 2, Path.Direction.CW); c.clipPath(cp)
@@ -1449,16 +1526,21 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
     private val artListener: () -> Unit = { if (visibility == VISIBLE) invalidate() }
     private val batteryChanged: () -> Unit = { if (visibility == VISIBLE && NowPlaying.showsBattery(null, edit = true)) invalidate() }
     private val frame = Runnable { invalidate() }
+    /** The game's pictures it shows (see [Art.keepers]). */
+    private val keys = ArrayList<String>()
+    private val keeper: (ArrayList<String>) -> Unit = { if (windowVisibility == VISIBLE && isShown) it.addAll(keys) }
 
     init { visibility = GONE }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow(); current = this
         LauncherState.addListener(this); NowPlaying.listeners += tick; Art.listeners.add(artListener); SysStatus.addListener(batteryChanged); sync()
+        Art.keepers.add(keeper)
     }
     override fun onDetachedFromWindow() {
         if (current === this) current = null
         LauncherState.removeListener(this); NowPlaying.listeners -= tick; Art.listeners.remove(artListener); SysStatus.removeListener(batteryChanged)
+        Art.keepers.remove(keeper)
         removeCallbacks(frame)
         super.onDetachedFromWindow()
     }
@@ -1512,6 +1594,11 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         return left
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        NowPlaying.fit(this)
+    }
+
     override fun onDraw(c: Canvas) {
         chips.clear()
         val g = NowPlaying.preview ?: return
@@ -1548,10 +1635,12 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         c.save()
         val clip = Path(); clip.addRoundRect(stage, 22 * s, 22 * s, Path.Direction.CW); c.clipPath(clip)
         boxes.clear()
-        NowPlaying.draw(c, stage, g, edit = true, boxes = boxes)
+        keys.clear()
+        Art.noting = keys
+        try { NowPlaying.draw(c, stage, g, edit = true, boxes = boxes) } finally { Art.noting = null }
         c.restore()
         removeCallbacks(frame)
-        if (NowPlaying.batteryMoving(g, edit = true)) postDelayed(frame, 33)
+        if (NowPlaying.batteryMoving(g, edit = true)) postDelayed(frame, 28)
         // Tools below: the one you picked
         val ty = stage.bottom + (h - stage.bottom) / 2
         val sel = NowPlaying.sel
@@ -1610,13 +1699,15 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
 
     private fun chipAt(x: Float, y: Float) = chips.lastOrNull { it.r.contains(x, y) }?.id
 
-    /** Screen px → the 1240 × 1080 layout. */
+    /** Screen px → the layout's own px (see [NowPlaying.W]). */
     private fun toLayout(x: Float, y: Float): Pair<Float, Float> {
         val k = stage.width() / NowPlaying.W
         return (x - stage.left) / k to (y - stage.top) / k
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        // (Done with a button while a finger still moves something: the rest of that touch changes nothing)
+        if (!NowPlaying.editing) { pressed = null; dragId = null; pinching = false; return true }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 pinching = false
@@ -1814,9 +1905,13 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
         // Anything picked: which one is in front (the buttons ▲ ▼ in the tool bar)
         val one = np.things.firstOrNull { it.id == np.sel }
         if (one != null) {
+            if (one.kind == "text") list += "Edit text…" to { tap("edtext") }
+            if (one.kind == "pic") list += "Change picture…" to { tap("chpic") }
             if (np.canPull(one, true)) list += "Pull up  (in front)" to { pullThing(one, up = true); invalidate() }
             if (np.canPull(one, false)) list += "Pull down  (behind)" to { pullThing(one, up = false); invalidate() }
+            list += "Remove " + np.label(one.kind).lowercase() to { tap("rm") }
         }
+        if (np.sel == "bg") list += "Reset the background's place and size" to { tap("bgreset") }
         list += "Background: " + (if (!np.gameBg) "black" else if (np.customBg.isNotEmpty()) "my picture" else "the game's") + "  ›" to { backgroundMenu() }
         list += "Add  ›" to { addMenu() }
         if (np.editFor != null) list += "Default (back to the default)" to { tap("default") }
@@ -1863,7 +1958,8 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
      */
     private fun clockSeeDialog(t: NowPlaying.Thing) {
         Sounds.ok()
-        val ctx = context
+        val b = Dialogs.builder(context)
+        val ctx = b.context             // (with the window's own colors)
         val label = android.widget.TextView(ctx).apply {
             textSize = 22f
             gravity = android.view.Gravity.CENTER
@@ -1891,15 +1987,14 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
             addView(label)
             addView(bar)
         }
-        val theme = if (LauncherState.darkUi) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-        val d = android.app.AlertDialog.Builder(ctx, theme)
+        val d = b
             .setTitle("Clock: background transparency")
             .setView(box)
             .setPositiveButton("Done", null)
             .setNeutralButton("Solid (0 %)") { _, _ -> bar.progress = 0 }
             .create()
         d.window?.setDimAmount(0f)                    // the clock changes behind it as you slide
-        d.show()
+        Dialogs.show(d)
         bar.requestFocus()
     }
 
@@ -1941,20 +2036,7 @@ class NowPlayingEditView(ctx: Context) : View(ctx), LauncherState.Listener {
     }
 
     private fun editText(t: NowPlaying.Thing) {
-        val ctx = context
-        val input = android.widget.EditText(ctx).apply {
-            setText(t.text)
-            setSingleLine()
-            filters = arrayOf(android.text.InputFilter.LengthFilter(40))
-            setSelection(text.length)
-        }
-        val theme = if (LauncherState.darkUi) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-        android.app.AlertDialog.Builder(ctx, theme)
-            .setTitle("Text")
-            .setView(input)
-            .setPositiveButton("Done") { _, _ -> t.text = input.text.toString(); invalidate() }
-            .setNegativeButton("Cancel", null)
-            .show()
+        Picker.textDialog(context, "Text", t.text, "Done", maxLen = 40) { t.text = it; invalidate() }
     }
 
     /** Every button while it's open. */

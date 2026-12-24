@@ -18,7 +18,7 @@ import kotlin.math.max
  *  - Long-press + drag to reorder. Long-press + let go for "Move / Remove from dock / App info".
  *  - Controller: L2 / R2 in and out, ◀ ▶ choose, Y → Move to carry an app with ◀ ▶.
  *  - "+" shows your apps so you can pin more. ••• = all apps, keyboard = Twin keyboard (for a game with no text
- *    box; tap again to hide it, see KeyboardPanel), gear = Options.
+ *    box; tap again to hide it, see KeyboardPanel; not there with Twin keyboard off), gear = Options.
  */
 class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
 
@@ -239,8 +239,15 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
         val w = width.toFloat()
         val h = height.toFloat()
         val m = h * 0.22f
-        val d = h * 0.68f            // icon circle size
-        val gap = h * 0.16f
+        val apps = st.dockApps()
+        // Icon circle size and the space between them: a little smaller when all your pinned apps wouldn't fit otherwise
+        // (next to the three buttons at the right; two with Twin keyboard off)
+        val kbHere = KeyboardPanel.isOn(context)
+        val full = h * 0.84f
+        val room = (w - 2 * m) / (apps.size + if (kbHere) 3 else 2)
+        val small = (room / full).coerceIn(0.7f, 1f)
+        val d = h * 0.68f * small
+        val gap = h * 0.16f * small
         val cy = h * 0.5f
 
         val board = st.boardLook
@@ -255,19 +262,22 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
 
         // Right: •••, Twin keyboard and Options (gear)
         optRect.set(w - m - d, cy - d / 2, w - m, cy + d / 2)
-        kbRect.set(optRect.left - gap - d, cy - d / 2, optRect.left - gap, cy + d / 2)
-        appsRect.set(kbRect.left - gap - d, cy - d / 2, kbRect.left - gap, cy + d / 2)
+        if (kbHere) kbRect.set(optRect.left - gap - d, cy - d / 2, optRect.left - gap, cy + d / 2) else kbRect.setEmpty()
+        val appsRight = (if (kbHere) kbRect.left else optRect.left) - gap
+        appsRect.set(appsRight - d, cy - d / 2, appsRight, cy + d / 2)
         val appsOn = st.tab?.isApps == true
         circle(c, appsRect, "apps", if (appsOn) Skins.hi() else Palette.card())
-        text.color = skin?.spotInk(appsOn) ?: if (appsOn) (if (board) Board.BG else Palette.onAccent()) else Palette.text()
+        text.color = skin?.spotInk(appsOn) ?: if (appsOn) (if (board) Board.BG else Palette.onAccent()) else Palette.pageText()
         text.textSize = d * 0.34f
         Ui.textCentered(c, "•••", appsRect.centerX(), appsRect.centerY(), text)
-        val kbOn = KeyboardPanel.visible
-        circle(c, kbRect, "keyboard", if (kbOn) Skins.hi() else Palette.card())
-        Icons.draw(c, "keyboard", kbRect.centerX(), kbRect.centerY(), d * 0.56f,
-            skin?.spotInk(kbOn) ?: if (kbOn) (if (board) Board.BG else Palette.onAccent()) else Palette.text())
+        if (kbHere) {
+            val kbOn = KeyboardPanel.visible
+            circle(c, kbRect, "keyboard", if (kbOn) Skins.hi() else Palette.card())
+            Icons.draw(c, "keyboard", kbRect.centerX(), kbRect.centerY(), d * 0.56f,
+                skin?.spotInk(kbOn) ?: if (kbOn) (if (board) Board.BG else Palette.onAccent()) else Palette.pageText())
+        }
         circle(c, optRect, "options", Palette.card())
-        drawGear(c, optRect.centerX(), optRect.centerY(), d * 0.26f, skin?.spotInk(false) ?: Palette.text())
+        drawGear(c, optRect.centerX(), optRect.centerY(), d * 0.26f, skin?.spotInk(false) ?: Palette.pageText())
 
         // Divider
         val divX = appsRect.left - gap
@@ -275,10 +285,9 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
         c.drawRect(divX - 1.5f, cy - d * 0.35f, divX + 1.5f, cy + d * 0.35f, p)
 
         // Pinned apps
-        val apps = st.dockApps()
         slots.clear()
         var x = m
-        val fit = max(0, ((divX - gap - m + gap) / (d + gap)).toInt())
+        val fit = max(0, ((divX - m) / (d + gap) + 0.01f).toInt())
         val shown = apps.take(fit)
         for (i in shown.indices) {
             slots.add(RectF(x, cy - d / 2, x + d, cy + d / 2))
@@ -292,7 +301,7 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
                 shape(c, r, p)
                 continue
             }
-            drawIcon(c, shown[i], r, "dock:$slot", 1f)
+            drawIcon(c, shown.getOrNull(i) ?: continue, r, "dock:$slot", 1f)      // (one less now: an app was removed)
         }
         // "+" while there is room
         plusRect = null
@@ -300,10 +309,10 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
             val r = RectF(x, cy - d / 2, x + d, cy + d / 2)
             plusRect = r
             if (skin != null) skin.spot(c, r, pressed == "plus", false) else {
-                p.color = if (pressed == "plus") Palette.cardPressed() else (Palette.card() and 0x00FFFFFF) or (0x66 shl 24)
+                p.color = if (pressed == "plus") Palette.cardPressed() else ((if (board && !st.darkUi) Board.CELL else Palette.card()) and 0x00FFFFFF) or (0x66 shl 24)
                 shape(c, r, p)
             }
-            text.color = skin?.spotInk(false) ?: Palette.subText()
+            text.color = skin?.spotInk(false) ?: Palette.pageSubText()
             text.textSize = d * 0.5f
             Ui.textCentered(c, "+", r.centerX(), r.centerY(), text)
         }
@@ -320,7 +329,7 @@ class DockView(ctx: Context) : View(ctx), LauncherState.Listener {
         slots.forEachIndexed { i, r -> order.add("dock:$i"); rects.add(r) }
         plusRect?.let { order.add("plus"); rects.add(it) }
         order.add("apps"); rects.add(RectF(appsRect))
-        order.add("keyboard"); rects.add(RectF(kbRect))
+        if (kbHere) { order.add("keyboard"); rects.add(RectF(kbRect)) }
         order.add("options"); rects.add(RectF(optRect))
         if (st.zone == LauncherState.Zone.DOCK) {
             rects.getOrNull(st.zoneIndex.coerceIn(0, rects.size - 1))?.let { r ->

@@ -322,7 +322,7 @@ class PostcardTop(view: View) : TopPainter(view) {
             val last = PlayTime.last(item.key)
             val n = PlayTime.count(item.key)
             if (total > 0L) listOf(
-                "Spent ${PlayTime.totalText(total)} here" + if (n > 0) " on $n trip${if (n == 1) "" else "s"}." else ".",
+                "Spent ${PlayTime.inText(total)} here" + if (n > 0) " on $n trip${if (n == 1) "" else "s"}." else ".",
                 "Wish you were here!",
                 if (last > 0L) "— last visit: ${PlayTime.lastText(last)}" else "— see you soon",
             ) else listOf(
@@ -331,7 +331,7 @@ class PostcardTop(view: View) : TopPainter(view) {
                 when { emu == null -> "— no emulator yet: press Y"; emu.isEmpty() -> "— see you soon"; else -> "— travel with $emu" },
             )
         }
-        is FolderItem -> listOf("${item.count} places to visit here –", "pick one and come along!", "")
+        is FolderItem -> listOf("${counted(item.count, "place")} to visit here –", "pick one and come along!", "")
         is AppItem -> listOf("${item.app.label} is waiting –", "open it any time!", "")
     }
 

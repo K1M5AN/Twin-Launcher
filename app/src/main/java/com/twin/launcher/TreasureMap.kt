@@ -320,7 +320,7 @@ class MapTop(view: View) : TopPainter(view) {
         val emu = emulator(item)
         val isles = when (item) {
             is GameItem -> if (item.game.isApp) "~ the ${item.game.appKind} isles ~" else "~ the ${systemName(item)} isles" + (if (!emu.isNullOrEmpty()) " · $emu bay ~" else " ~")
-            is FolderItem -> "~ the ${item.sys.name} isles: ${item.count} islands ~"
+            is FolderItem -> "~ the ${item.sys.name} isles: ${counted(item.count, "island")} ~"
             is AppItem -> "~ an app ~"
         }
         Ui.textLeft(c, Ui.ellipsize(isles, italic, maxW), tx, y, italic)
@@ -402,7 +402,8 @@ class MapTop(view: View) : TopPainter(view) {
         // The paper, a couple of old creases, the rolled ends
         line.color = MapArt.INK
         line.strokeWidth = max(1.5f, h * 0.0028f)
-        p.color = tone.pick(0xFFF4E7C3.toInt(), 0xFF4A3F31.toInt(), 0xFF1E1913.toInt())
+        val paper = tone.pick(0xFFF4E7C3.toInt(), 0xFF4A3F31.toInt(), 0xFF1E1913.toInt())
+        p.color = paper
         c.drawRect(body, p)
         c.drawRect(body, line)
         line.color = MapArt.TAN
@@ -411,7 +412,7 @@ class MapTop(view: View) : TopPainter(view) {
         line.color = MapArt.INK
         rolls(0f, 0f, tone.pick(0xFFDCC48E.toInt(), 0xFF5E5040.toInt(), 0xFF2E261D.toInt()), edge = true)
         logoBox.set(left + padX, top + padY, left + padX + lw, top + padY + lh)
-        Logos.draw(c, logo, logoBox)
+        Logos.draw(c, logo, logoBox, edges = Logos.edgeOn(logo, paper, h * 0.0025f))
         if (faded) c.restore()
         return top + bh + over + h * 0.04f
     }
@@ -423,7 +424,7 @@ class MapTop(view: View) : TopPainter(view) {
             val n = PlayTime.count(item.key)
             if (total <= 0L) "Uncharted – no voyage yet"
             else listOfNotNull(
-                "Voyage logged: " + PlayTime.totalText(total),
+                "Voyage logged: " + PlayTime.inText(total),
                 if (n > 0) "$n trip${if (n == 1) "" else "s"}" else null,
                 if (last > 0L) "last " + PlayTime.lastText(last) else null,
             ).joinToString("  ·  ")

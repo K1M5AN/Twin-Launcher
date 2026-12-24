@@ -246,7 +246,8 @@ class MetroTop(view: View) : TopPainter(view) {
             val maxH = if (sign) signBottom - strip - h * 0.53f - h * 0.016f else h * 0.11f
             val (lw, lh) = Logos.fit(logo, x1 - tx - (if (sign) h * 0.022f else 0f), maxH)
             logoBox.set(tx, by - lh / 2, tx + lw, by + lh / 2)
-            Logos.draw(c, logo, logoBox, (255 * a).toInt(), edges = if (sign) emptyList() else listOf(Metro.INK to h * 0.003f))
+            Logos.draw(c, logo, logoBox, (255 * a).toInt(),
+                edges = if (sign) Logos.edgeOn(logo, 0xFF1C1C1E.toInt(), h * 0.002f) else listOf(Metro.INK to h * 0.003f))
         } else {
             fullName(c, item.title, title, tx, by, x1 - tx)      // always in full: smaller, or two lines
         }
@@ -254,7 +255,10 @@ class MetroTop(view: View) : TopPainter(view) {
         body.textSize = h * 0.03f
         val emu = emulator(item)
         body.color = alpha(if (emu == null) 0xFFE2283C.toInt() else Metro.GREY, a)
-        Ui.textLeft(c, Ui.ellipsize(journey(item, emu), body, x1 - x0), x0, y, body)
+        var trip = journey(item, emu)
+        // Too long (a RetroArch core): the short name, so the time you travelled still shows
+        if (body.measureText(trip) > x1 - x0) trip = journey(item, emu?.substringAfter("RetroArch · ")).removePrefix("Platform ")
+        Ui.textLeft(c, Ui.ellipsize(trip, body, x1 - x0), x0, y, body)
         fileLine(item)?.let {
             y += h * 0.045f
             body.textSize = h * 0.025f
@@ -302,8 +306,8 @@ class MetroTop(view: View) : TopPainter(view) {
         }
         val time = (item as? GameItem)?.let {
             val t = PlayTime.total(it.key)
-            if (t > 0L) "travelled " + PlayTime.totalText(t) else "first trip"
-        } ?: (item as? FolderItem)?.let { "${it.count} stops" }
+            if (t > 0L) "travelled " + PlayTime.inText(t) else "first trip"
+        } ?: (item as? FolderItem)?.let { counted(it.count, "stop") }
         return listOfNotNull(platform, time).joinToString("  ·  ")
     }
 }

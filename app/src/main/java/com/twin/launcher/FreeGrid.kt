@@ -51,6 +51,8 @@ class FreeLayout(val key: String, val rows: Int, val cols: Int, val paged: Boole
     var shown: List<Cell> = emptyList()
     internal var itemsRef: List<Item>? = null
     internal var flowRev = -1
+    /** Packed again for another grid size than it was saved with: only shown like this, not saved until you change something. */
+    internal var repacked = false
     /** Pages shown: the saved count, and every page a tile is on. */
     val pageCount: Int get() { var m = pages; for (c in shown) if (c.p + 1 > m) m = c.p + 1; return max(1, m) }
     /** Columns in use (Free style Scroll): the strip ends a little after them. */
@@ -174,6 +176,7 @@ object FreeGrid {
         } else {
             // Made for another grid (Game grid size, the other screen, a resized screen): same order and sizes,
             // packed into this one. Not saved: the saved layout comes back when the grid is that size again.
+            l.repacked = true
             l.pages = 1
             val occ = Occupancy()
             for (c in cells.sortedWith(READING)) {
@@ -219,11 +222,13 @@ object FreeGrid {
             l.cells.add(c); occ.add(c); shown.add(c); known.add(it.key); changed = true
         }
         l.shown = shown
-        if (changed) { save(l); rev++ }
+        // (A new game doesn't save a layout made for another grid size over the one you arranged; your own changes here do)
+        if (changed) { if (!l.repacked) save(l); rev++ }
     }
 
     private fun save(l: FreeLayout) {
         if (!mine(l)) return
+        l.repacked = false
         val g = Db.StoredGrid(l.rows, l.cols, l.pages,
             l.cells.map { Db.GridRow(it.id, it.p, it.c, it.r, it.w, it.h, it.widget?.code ?: "", it.extra) })
         saved[l.key] = g
@@ -619,6 +624,7 @@ object FreeGrid {
         l.pages = k.savedPages
         l.itemsRef = null          // shown again from the saved tiles
         changed()
+        st.selectionTouched()      // (the grid goes back to where that tile is)
     }
 
     private fun commit(l: FreeLayout, keepPages: Int) {
@@ -824,6 +830,7 @@ object FreeGrid {
         Db.deleteGrid(l.key)
         if (selKey == l.key) selWidget = null
         changed()
+        st.selectionTouched()
         note("Layout reset")
     }
 
@@ -1053,7 +1060,8 @@ object FreeGrid {
         val cell = widgetCell() ?: return
         val kind = cell.widget ?: return
         val id = cell.id
-        val ctx = Menus.host?.context ?: ctx0          // the screen that shows the grid
+        val b = Dialogs.builder(Menus.host?.context ?: ctx0)       // the screen that shows the grid
+        val ctx = b.context             // (with the window's own colors)
         val label = android.widget.TextView(ctx).apply {
             textSize = 22f
             gravity = android.view.Gravity.CENTER
@@ -1079,8 +1087,7 @@ object FreeGrid {
             addView(label)
             addView(bar)
         }
-        val theme = if (st.darkUi) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-        val d = android.app.AlertDialog.Builder(ctx, theme)
+        val d = b
             .setTitle("${kind.label}: background transparency")
             .setView(box)
             .setPositiveButton("Done", null)
@@ -1088,7 +1095,7 @@ object FreeGrid {
             .create()
         d.setOnDismissListener { setSeeThrough(id, bar.progress, keep = true) }
         d.window?.setDimAmount(0f)                    // the widget changes behind it as you slide
-        d.show()
+        Dialogs.show(d)
         bar.requestFocus()
     }
 
@@ -1408,6 +1415,20 @@ object FreeGrid {
         return true
     }
 
+    /** A game carried from its options card (Y → Move), outside Edit. */
+    val flowMoving get() = fcarry?.mode == PAD && fedit == null
+
+    /**
+     * Y → Move while the list has widgets or bigger tiles: the selected game is carried like in Edit, so the D-pad
+     * moves it exactly one cell and past a widget. False: a plain list (each tile's place is its number in the list).
+     */
+    fun flowStartMove(): Boolean {
+        val l = current() ?: return false
+        if (!l.flow || !flowPickUp(l, PAD, selectedId(l) ?: return false)) return false
+        st.selectionTouched()
+        return true
+    }
+
     private fun flowPreview() {
         val k = fcarry ?: return
         k.layout.shown = pack(k.layout, flowSeq(k, k.slot))
@@ -1563,6 +1584,7 @@ object FreeGrid {
         fcarry = null
         flowRev++
         changed()
+        st.selectionTouched()
     }
 
     /** Every button while carrying in Scroll / Pages. Returns true (all of them are used). */

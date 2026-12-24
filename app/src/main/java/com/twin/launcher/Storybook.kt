@@ -316,7 +316,7 @@ class BookTop(view: View) : TopPainter(view) {
                 else -> " It runs on $emu"
             }
             if (total <= 0L) "Once upon a time, $on, there was a tale nobody had read yet.$runs${if (runs.startsWith(" It")) "." else ""} Press A to begin it."
-            else "Once upon a time, $on, this tale was played for ${PlayTime.totalText(total)}.$runs" +
+            else "Once upon a time, $on, this tale was played for ${PlayTime.inText(total)}.$runs" +
                 (if (runs.startsWith(" It")) (if (last > 0L) ", and it was last told ${PlayTime.lastText(last)}." else ".")
                  else if (last > 0L) " It was last told ${PlayTime.lastText(last)}." else "")
         }

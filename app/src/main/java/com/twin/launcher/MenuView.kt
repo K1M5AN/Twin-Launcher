@@ -17,10 +17,17 @@ class MenuView(ctx: Context) : View(ctx) {
     private var faces: List<android.graphics.Typeface?>? = null
     private var focus = 0
     private var pressedRow = -1
-    /** Long lists scroll: first row shown, and how many fit. */
-    private var top = 0
+    /** Long lists scroll: how far (in pixels), how many rows fit, and how high one is. */
+    private var pos = 0f
     private var fit = 1
+    private var rowH = 1f
+    /** Just opened: the row the ring starts on is in sight at once. */
+    private var fresh = true
+    private val glide = Glide(this)
+    private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
+    private val maxPos get() = (items.size - fit).coerceAtLeast(0) * rowH
     private var downY = 0f
+    private var downPos = 0f
     private var dragged = false
     val isOpen get() = visibility == VISIBLE
 
@@ -31,6 +38,9 @@ class MenuView(ctx: Context) : View(ctx) {
     private val rowFace = rowPaint.typeface
     private val card = RectF()
     private val rows = ArrayList<RectF>()
+    /** The item of the first one in [rows]. */
+    private var firstRow = 0
+    private val list = RectF()
 
     init { visibility = GONE }
 
@@ -40,7 +50,9 @@ class MenuView(ctx: Context) : View(ctx) {
         this.items = items
         this.faces = faces
         focus = at.coerceIn(0, (items.size - 1).coerceAtLeast(0))
-        top = 0
+        pos = 0f
+        fresh = true
+        glide.stop()
         visibility = VISIBLE
         invalidate()
     }
@@ -65,38 +77,62 @@ class MenuView(ctx: Context) : View(ctx) {
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (first) run(focus)
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_Y -> if (first) close()
         }
+        if (!fresh) inSight(focus).let { if (it != glide.settled(pos)) glide.slide(pos, it) }
         invalidate()
         return true
     }
 
+    /** Where the list has to be so row [i] is whole on the screen (where it is, if it is already). */
+    private fun inSight(i: Int): Float {
+        val now = glide.settled(pos)
+        return when {
+            i * rowH < now -> i * rowH
+            (i + 1 - fit) * rowH > now -> (i + 1 - fit) * rowH
+            else -> now
+        }.coerceIn(0f, maxPos)
+    }
+
+    /** Scrolled with a finger: the ring stays on a row you can see. */
+    private fun keepRing() {
+        val a = kotlin.math.ceil(pos / rowH - 0.01f).toInt()
+        focus = focus.coerceIn(a, (kotlin.math.floor(pos / rowH + 0.01f).toInt() + fit - 1).coerceAtLeast(a)).coerceIn(0, items.size - 1)
+    }
+
+    override fun computeScroll() {
+        val flick = glide.flicked
+        glide.next(pos)?.let { pos = it.coerceIn(0f, maxPos); if (flick) keepRing() }
+    }
+
+    private fun rowAt(e: MotionEvent): Int {
+        if (!list.contains(e.x, e.y)) return -1
+        val r = rows.indexOfFirst { it.contains(e.x, e.y) }
+        return if (r >= 0) firstRow + r else -1
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        val rowH = rows.firstOrNull()?.height() ?: 1f
+        glide.finger(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downY = e.y; dragged = false
-                val r = rows.indexOfFirst { it.contains(e.x, e.y) }
-                pressedRow = if (r >= 0) top + r else -1
+                // (still going after a flick: this touch only stops it)
+                val moving = glide.flicked
+                glide.stop()
+                downY = e.y; downPos = pos; dragged = moving
+                pressedRow = if (moving) -1 else rowAt(e)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> if (items.size > fit) {
                 // Drag up / down to scroll a long list
-                val steps = ((downY - e.y) / rowH).toInt()
-                if (steps != 0) {
-                    top = (top + steps).coerceIn(0, items.size - fit)
-                    focus = focus.coerceIn(top, top + fit - 1)
-                    downY = e.y
-                    dragged = true
-                    pressedRow = -1
-                    invalidate()
-                }
+                if (!dragged && kotlin.math.abs(e.y - downY) > slop) { dragged = true; downY = e.y; pressedRow = -1 }
+                if (dragged) { pos = (downPos + downY - e.y).coerceIn(0f, maxPos); keepRing() }
+                invalidate()
             }
             MotionEvent.ACTION_UP -> {
-                val r = rows.indexOfFirst { it.contains(e.x, e.y) }
-                val item = if (r >= 0) top + r else -1
+                val v = glide.lift()
+                val item = rowAt(e)
                 val was = pressedRow
                 pressedRow = -1
                 when {
-                    dragged -> {}
+                    dragged -> glide.flick(pos, v, maxPos)
                     item >= 0 && item == was -> run(item)
                     !card.contains(e.x, e.y) -> close()
                 }
@@ -115,13 +151,16 @@ class MenuView(ctx: Context) : View(ctx) {
 
         val rh = u * 0.1f
         val pad = u * 0.04f
-        val titleH = u * 0.1f
         val cw = min(w * 0.82f, u * 0.9f)
+        // A title too long for one line gets a second one (a question has to be read to its end)
+        titlePaint.textSize = u * 0.034f
+        val titleLines = Ui.wrap(title, titlePaint, cw - pad * 2, 2)
+        val titleH = if (titleLines.size > 1) u * 0.145f else u * 0.1f
         // As many rows as fit; longer lists scroll (D-pad, or drag)
         fit = ((h * 0.92f - titleH - pad) / rh).toInt().coerceAtLeast(3).coerceAtMost(items.size.coerceAtLeast(1))
-        if (focus < top) top = focus
-        if (focus >= top + fit) top = focus - fit + 1
-        top = top.coerceIn(0, (items.size - fit).coerceAtLeast(0))
+        if (rh != rowH) { pos = pos / rowH * rh; rowH = rh }
+        if (fresh) { fresh = false; pos = inSight(focus) }
+        pos = pos.coerceIn(0f, maxPos)
         val ch = titleH + rh * fit + pad
         card.set((w - cw) / 2, (h - ch) / 2, (w + cw) / 2, (h + ch) / 2)
         shadow.color = 0x40000000
@@ -130,12 +169,18 @@ class MenuView(ctx: Context) : View(ctx) {
         c.drawRoundRect(card, u * 0.05f, u * 0.05f, p)
 
         titlePaint.color = Palette.subText()
-        titlePaint.textSize = u * 0.034f
-        Ui.textCentered(c, Ui.ellipsize(title, titlePaint, cw - pad * 2), card.centerX(), card.top + titleH * 0.55f, titlePaint)
+        val lineH = u * 0.045f
+        for ((i, line) in titleLines.withIndex())
+            Ui.textCentered(c, line, card.centerX(), card.top + titleH * 0.55f + (i - (titleLines.size - 1) / 2f) * lineH, titlePaint)
 
         rows.clear()
-        var y = card.top + titleH
-        for (i in top until min(items.size, top + fit)) {
+        list.set(card.left, card.top + titleH, card.right, card.top + titleH + rh * fit)
+        firstRow = (pos / rh).toInt()
+        var y = list.top + firstRow * rh - pos
+        c.save()
+        c.clipRect(list)
+        for (i in firstRow until items.size) {
+            if (y >= list.bottom - 0.5f) break
             val it = items[i]
             val r = RectF(card.left + pad * 0.5f, y, card.right - pad * 0.5f, y + rh)
             rows.add(r)
@@ -149,13 +194,14 @@ class MenuView(ctx: Context) : View(ctx) {
             Ui.textLeft(c, Ui.ellipsize(it.first, rowPaint, r.width() - pad * 1.6f), r.left + pad, r.centerY(), rowPaint)
             y += rh
         }
+        c.restore()
         // More above / below
         if (items.size > fit) {
             titlePaint.color = Palette.subText()
             titlePaint.textSize = u * 0.03f
             val x = card.right - pad * 0.9f
-            if (top > 0) Ui.textCentered(c, "▲", x, card.top + titleH * 0.55f, titlePaint)
-            if (top + fit < items.size) Ui.textCentered(c, "▼", x, card.bottom - pad * 0.45f, titlePaint)
+            if (pos > 1f) Ui.textCentered(c, "▲", x, card.top + titleH * 0.55f, titlePaint)
+            if (pos < maxPos - 1f) Ui.textCentered(c, "▼", x, card.bottom - pad * 0.45f, titlePaint)
         }
     }
 }
@@ -273,7 +319,7 @@ object Menus {
         val toBottom = Launch.opensOnBottom(ctx, app)
         list += (if (toBottom) "Open on bottom screen" else "Open") to { Launch.item(ctx, AppItem(app)) }
         if (Launch.secondaryDisplay(ctx) != null) {
-            if (toBottom) list += "Open on top screen" to { Launch.app(ctx, app, smart = false) }
+            if (toBottom) list += "Open on top screen" to { Launch.appOnTop(ctx, app) }
             else list += "Open on bottom screen" to { Launch.appOnBottom(ctx, app) }
         }
         val index = LauncherState.dockApps().indexOfFirst { it.key == app.key }

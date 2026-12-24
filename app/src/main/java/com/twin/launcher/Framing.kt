@@ -181,8 +181,11 @@ object Framing {
 
     fun zoomBy(k: Float) {
         // Below 1 the drawing stops at "whole" by itself; keep the number near that so zooming back in is quick
-        val z = (max(live.zoom, 0.3f) * k).coerceIn(0.3f, MAX_ZOOM)
-        live = keepIn(Frame(live.fx, live.fy, if (z < 0.31f) 0f else z))
+        // (a wallpaper: exactly from where it's whole, so every step shows)
+        val lo = geo?.takeIf { editingWall != null && it.all { v -> v > 0f } }
+            ?.let { g -> val a = g[2] / g[0]; val b = g[3] / g[1]; min(a, b) / max(a, b) } ?: 0.3f
+        val z = (max(live.zoom, lo) * k).coerceIn(lo, MAX_ZOOM)
+        live = keepIn(Frame(live.fx, live.fy, if (z < lo * 1.03f) 0f else z))
         moved()
     }
 

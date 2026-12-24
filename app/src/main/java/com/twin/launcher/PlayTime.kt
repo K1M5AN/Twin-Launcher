@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
 object PlayTime {
 
     private const val MIN_SESSION = 10_000L               // shorter than this: didn't really play
+    private const val OPEN_MS = 30_000L                   // a game that hasn't covered Twin by then didn't open
     private const val MAX_SESSION = 12 * 60 * 60_000L     // left running overnight: count 12 h at most
 
     /** Loaded once at start; every change is also written to the database. Keyed like [Item.key]. */
@@ -68,6 +69,7 @@ object PlayTime {
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SHUTDOWN)      // (switched off with a game open: that time isn't played either)
         }
         try {
             if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(screen, f, Context.RECEIVER_NOT_EXPORTED)
@@ -124,16 +126,29 @@ object PlayTime {
     /** The launcher's top screen went behind something (the game opened). */
     @Synchronized
     fun topCovered() {
+        main.removeCallbacks(ending)
         val s = session ?: return
-        if (!s.covered) setSession(s.copy(covered = true))
+        // (Covered only much later: the game never came up, this is something else)
+        if (!s.covered) setSession(if (now - s.start > OPEN_MS) null else s.copy(covered = true))
     }
 
     /** The launcher's top screen is back: the game was closed or left. Count the time. */
     fun topBack() {
         val changed = refreshUsageAccess()         // (coming back from Android's settings page)
+        main.removeCallbacks(ending)
+        val s = session
+        if (s != null && s.covered && now - s.start < MIN_SESSION) {
+            // Too short to count. Not over at once: some emulators open in steps, and Twin can show for an instant in between
+            main.postDelayed(ending, 300L)
+            if (changed) LauncherState.refreshUi()
+            return
+        }
         val counted = finish()
         if (counted || changed) LauncherState.refreshUi()
     }
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val ending = Runnable { finish() }
 
     /** How long [key]'s running session has gone, without the time the screen was off (null: it isn't the one running). */
     @Synchronized
@@ -178,7 +193,7 @@ object PlayTime {
     private fun onScreen(action: String?) {
         val s = session ?: return
         when (action) {
-            Intent.ACTION_SCREEN_OFF ->
+            Intent.ACTION_SCREEN_OFF, Intent.ACTION_SHUTDOWN ->
                 if (s.offSince == 0L) setSession(s.copy(offSince = now))
             Intent.ACTION_SCREEN_ON ->
                 if (s.offSince > 0L) setSession(s.copy(off = s.off + (now - s.offSince), offSince = 0L))
@@ -197,6 +212,8 @@ object PlayTime {
             else -> "${min / 60} h"
         }
     }
+    /** The same in the middle of a sentence ("Played less than a minute"). */
+    fun inText(ms: Long) = totalText(ms).replaceFirstChar { it.lowercaseChar() }
 
     /** "today", "yesterday", "3 days ago", "2 weeks ago", "12 Nov 2026". */
     fun lastText(time: Long): String {

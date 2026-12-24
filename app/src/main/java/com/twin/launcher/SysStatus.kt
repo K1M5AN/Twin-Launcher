@@ -60,6 +60,10 @@ object SysStatus {
     private val wifiNets = HashSet<Network>()
     private var started = false
 
+    /** What it's told about by Android: while a game or app is up there, nothing that no screen of Twin's shows. */
+    enum class Listen { NOTHING, BATTERY, ALL }
+    private var listening = Listen.NOTHING
+
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
     private fun changed() = listeners.forEach { it() }
@@ -90,27 +94,50 @@ object SysStatus {
         if (started) return
         started = true
         ctx = c.applicationContext
-        readAll()
+        listen(Listen.ALL)
+    }
+
+    /** Listen to [what] from now on (see [GameMode]); what it wasn't told about is read again, without its icon popping. Main thread. */
+    fun listen(what: Listen) {
+        if (!started || what == listening) return
+        val was = listening
+        listening = what
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val am = ctx.getSystemService(AudioManager::class.java)
+        if (was != Listen.NOTHING) try { ctx.unregisterReceiver(rx) } catch (_: Exception) { }
+        if (was == Listen.ALL) {
+            try { cm?.unregisterNetworkCallback(wifiCb) } catch (_: Exception) { }
+            try { am?.unregisterAudioDeviceCallback(audioCb) } catch (_: Exception) { }
+            wifiNets.clear()
+        }
+        if (what == Listen.NOTHING) return
+        if (what == Listen.ALL) readAll()
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
-            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
-            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
-            addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+            if (what == Listen.ALL) {
+                addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+            }
         }
         try {
             val sticky = if (android.os.Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(rx, f, Context.RECEIVER_NOT_EXPORTED)
                          else ctx.registerReceiver(rx, f)
             sticky?.let { battery(it, first = true) }
         } catch (_: Exception) { }
-        try {
-            val cm = ctx.getSystemService(ConnectivityManager::class.java)
-            cm?.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifiCb, main)
-        } catch (_: Exception) { }
-        try {
-            ctx.getSystemService(AudioManager::class.java)?.registerAudioDeviceCallback(audioCb, main)
-        } catch (_: Exception) { }
+        if (what == Listen.ALL) {
+            try {
+                cm?.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifiCb, main)
+            } catch (_: Exception) { }
+            try { am?.registerAudioDeviceCallback(audioCb, main) } catch (_: Exception) { }
+            // (Wi-Fi that's still there is told at once; gone meanwhile: nothing is)
+            main.postDelayed({
+                if (listening == Listen.ALL && wifiNets.isEmpty() && wifiConnected) { wifiConnected = false; changed() }
+            }, 1000)
+        }
+        changed()
     }
 
     private val rx = object : BroadcastReceiver() {

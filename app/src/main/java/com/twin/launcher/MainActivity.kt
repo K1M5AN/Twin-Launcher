@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.StrictMode
 import android.view.Display
 import android.view.KeyEvent
 import android.view.View
@@ -67,17 +66,36 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
 
     /** Bottom screen turned on/off → switch layout. */
     private val displayListener = object : DisplayManager.DisplayListener {
-        override fun onDisplayAdded(id: Int) = checkLayout()
-        override fun onDisplayRemoved(id: Int) = checkLayout()
-        override fun onDisplayChanged(id: Int) = checkLayout()
+        override fun onDisplayAdded(id: Int) = displaysChanged()
+        override fun onDisplayRemoved(id: Int) = displaysChanged()
+        override fun onDisplayChanged(id: Int) = displaysChanged()
+    }
+
+    /** This screen is showing (not behind a game or app). */
+    private var started = false
+
+    private fun displaysChanged() {
+        if (started) { checkLayout(); return }
+        main.removeCallbacks(bottomBack)
+        main.postDelayed(bottomBack, 1500)
+    }
+
+    /**
+     * A game is up here: Twin opens nothing, that would take the controller from it (the layout is looked at when Twin is
+     * back, see [checkLayout]). Except when the bottom screen was off and came back without Twin on it: Android puts
+     * it back by itself; if it didn't, it's put there again.
+     */
+    private val bottomBack = Runnable {
+        if (started || isFinishing || isDestroyed || st.bottomBusy || Rest.on || BottomActivity.shownOnDisplay != -1) return@Runnable
+        if (getSystemService(android.os.PowerManager::class.java)?.isInteractive == false) return@Runnable
+        if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) return@Runnable     // (it's back after that)
+        val d = Launch.secondaryDisplay(this) ?: return@Runnable
+        if (d.state == android.view.Display.STATE_ON && (d.flags and android.view.Display.FLAG_PRESENTATION) == 0) Launch.showBottom(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = this
-        // Some emulators only accept file:// links. Android blocks those by default; allow them.
-        StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder().build())
-
         st.init(this, restored = savedInstanceState != null)     // (Twin stopped by Android while you played: see init)
         Sounds.init()
         root = FrameLayout(this).apply { background = bg }
@@ -102,6 +120,7 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
     }
 
     private fun checkLayout() {
+        if (!started && layoutKey != null) return        // behind a game: when Twin is back (see [onResume])
         val hasBottom = Launch.secondaryDisplay(this) != null
         // Bottom screen covered by another app → the grid comes up here (like single-screen mode).
         val busy = hasBottom && st.bottomBusy
@@ -165,7 +184,9 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
             Picker.host = picker
             OptionsView.host = options
         }
-        if (nowDual) Launch.showBottom(this)
+        // (Moving a picture: it doesn't show up here now, and the buttons would still go to that)
+        if (!nowDual && Framing.active) Framing.cancel()
+        if (nowDual && !Rest.on) Launch.showBottom(this)
     }
 
     override fun onDestroy() {
@@ -175,12 +196,18 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
         Art.listeners.remove(artListener)
         try { unregisterReceiver(pkgReceiver) } catch (_: Exception) { }
         getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayListener)
+        main.removeCallbacks(bottomBack)
         super.onDestroy()
     }
 
+    /** When this screen came back from a game or app (Home brought it back: [onNewIntent] comes right after). */
+    private var backAt = 0L
+
     override fun onStart() {
         super.onStart()
+        started = true
         val played = st.topBusy  // a game or app was up here
+        if (played) backAt = android.os.SystemClock.uptimeMillis()
         st.onTopShown()
         st.onTopHome()
         PlayTime.topBack()      // back from a game: add its play time
@@ -190,18 +217,18 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
     /** Home pressed while the launcher is already showing: leave ••• Apps, back to your games. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (android.os.SystemClock.uptimeMillis() - backAt < 1000L) Launch.leftWithHome()
         st.onTopHome()
         st.backToGames()
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        Art.trim(level)
-        NpPictures.trim(level)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) Ra.dropPictures()
+        GameMode.trim(level)
     }
 
     override fun onStop() {
+        started = false
         st.saveNow()            // a game is starting (or the screen went off): nothing waits to be saved
         st.homeVisible = false
         // A game or app now covers the top screen: new apps will open on the bottom screen.
@@ -220,9 +247,10 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
         // (New ROMs: Settings → Games & folders → Rescan games.)
         st.homeVisible = true
         if (st.refreshAccess()) st.rescan() else st.scanIfDirty()
+        st.checkShortcuts()
         when {
             // Nothing else down there: put our grid on the bottom screen.
-            !st.bottomBusy -> { Launch.showBottom(this); st.checkBottomSoon(this) }
+            !st.bottomBusy -> if (!Rest.comingBack(this)) { Launch.showBottom(this); st.checkBottomSoon(this) }
             // A game left its second screen down there (e.g. a DS emulator): take the bottom screen back.
             st.bottomTakenByGame -> st.reclaimBottom(this)
             // You put an app on the bottom screen yourself: leave it there. The grid is up here now.
@@ -230,6 +258,16 @@ class MainActivity : Activity(), LauncherState.Listener, ImagePicking {
         checkLayout()
         main.removeCallbacks(tickRun)
         main.post(tickRun)
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        Dialogs.front(this, isTopResumedActivity)
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) Dialogs.touched(this)
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onPause() {

@@ -86,12 +86,17 @@ object Library {
     fun scan(roots: List<Pair<File, GameSystem?>>): List<Game> {
         val out = ArrayList<Game>()
         val seen = HashSet<String>()
-        for ((root, sys) in roots) walk(root, sys, sys != null, out, seen, 0)
+        val listed = HashSet<String>()
+        // (A folder inside another one you added: its own setting counts for its games, so it goes first)
+        for ((root, sys) in roots.sortedByDescending { it.first.path.length }) walk(root, sys, sys != null, out, seen, listed, 0)
+        if (listed.isNotEmpty()) out.removeAll { it.path.lowercase() in listed }
         out.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
         return out
     }
 
-    private fun walk(dir: File, inherited: GameSystem?, forced: Boolean, out: MutableList<Game>, seen: MutableSet<String>, depth: Int) {
+    /** [listed]: the discs (their whole paths, small letters) of every .m3u that is a game: they can be in another folder than it. */
+    private fun walk(dir: File, inherited: GameSystem?, forced: Boolean, out: MutableList<Game>, seen: MutableSet<String>,
+                     listed: MutableSet<String>, depth: Int) {
         val files = dir.listFiles() ?: return
         val dirSys = if (forced) inherited else Systems.forFolder(dir.name) ?: inherited
         // One look at each entry (on an SD card every look at a file is slow): a game file Twin may use, a folder,
@@ -115,8 +120,18 @@ object Library {
                 else -> Systems.byUniqueExt[e]
             }
             if ((sys != null || list) && f.isFile) {
-                if (list) hidden.addAll(referenced(f))
-                if (sys != null) games[f] = sys
+                if (list) {
+                    // (A PS2 game as .cue + .bin: its emulators open the .bin, so the first track is the game)
+                    val tracks = referenced(f)
+                    hidden.addAll(if (sys == null && e == "cue" && dirSys?.id == "ps2") tracks.drop(1) else tracks)
+                    if (sys != null && e == "m3u") listed.addAll(discsOf(f))
+                }
+                if (sys != null) {
+                    games[f] = sys
+                    // The disc picture that belongs to a .mds / .ccd is not a separate game
+                    if (e == "mds") hidden += name.dropLast(4).lowercase() + ".mdf"
+                    if (e == "ccd") hidden += name.dropLast(4).lowercase() + ".img"
+                }
                 continue
             }
             if (f.isDirectory) dirs += f
@@ -125,7 +140,7 @@ object Library {
         for (f in files.sortedBy { it.name.lowercase() }) {
             if (f in dirs) {
                 val n = f.name.lowercase()
-                if (depth < MAX_DEPTH && n !in SKIP_DIRS && n != "android") walk(f, dirSys, forced, out, seen, depth + 1)
+                if (depth < MAX_DEPTH && n !in SKIP_DIRS && n != "android") walk(f, dirSys, forced, out, seen, listed, depth + 1)
                 continue
             }
             val sys = games[f] ?: continue
@@ -150,6 +165,15 @@ object Library {
             "gdi" -> GDI_FILE.findAll(text).forEach { names.add(it.value.trim('"')) }
         }
         return names.map { it.replace('\\', '/').substringAfterLast('/').lowercase() }
+    }
+
+    /** The whole paths (small letters) of the discs a .m3u lists. */
+    private fun discsOf(m3u: File): List<String> {
+        if (m3u.length() > 256 * 1024) return emptyList()
+        val lines = try { m3u.readLines() } catch (_: Throwable) { return emptyList() }
+        return lines.map { it.trim().removePrefix("\uFEFF").replace('\\', '/') }.filter { it.isNotEmpty() && !it.startsWith("#") }
+            .map { n -> (if (n.startsWith("/")) File(n) else File(m3u.parentFile, n)).normalize().path.lowercase() }
+            .filter { it != m3u.absolutePath.lowercase() }
     }
 
     /** "Super Game (USA) (Rev 1) [!].sfc" → "Super Game" */

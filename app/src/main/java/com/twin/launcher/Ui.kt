@@ -58,6 +58,15 @@ object Palette {
     fun subText() = t.pick(0xFF7C8494.toInt(), 0xFFA3A3AD.toInt(), 0xFF9A9AA4.toInt())
     fun shadow() = t.pick(0x1C2A3446, 0x55000000, 0x55000000)
     fun onAccent() = 0xFFFFFFFF.toInt()
+
+    // Words right on the bottom look's own background, not on a card (Settings' titles, the top screen's Card style): a
+    // light look (Postcard …) can have dark cards and a dark one (Galaxy …) light cards, so there they take its own ink.
+    private val pageLight get() = Skins.bottom()?.light ?: if (Board.bottom) LauncherState.toneFor(Tone.DARK) == Tone.LIGHT else t == Tone.LIGHT
+    private val pageOther get() = pageLight != (t == Tone.LIGHT)
+    fun pageText() = if (pageOther) Skins.bottom()?.text ?: Board.TEXT else text()
+    fun pageSubText() = if (pageOther) Skins.bottom()?.subText ?: Board.DIM else subText()
+    /** The letter in a key hint's round (that is [pageText]). */
+    fun pageKey() = if (!pageOther) card() else if (pageLight) 0xFFFFFFFF.toInt() else 0xFF1C1C1F.toInt()
 }
 
 object Ui {
@@ -403,6 +412,7 @@ object TileDraw {
      * cut to fit, as always.
      */
     fun game(c: Canvas, g: Game, r: RectF, radius: Float, badge: Boolean, title: Boolean = true, shaped: Boolean = false) {
+        val title = title && !nameless
         val shape = if (shaped) shapeOf(r) else SQUARE
         c.save()
         clip.reset()
@@ -419,7 +429,7 @@ object TileDraw {
                       else Art.wide(g)?.takeIf { it.width >= it.height * 1.3f }
             if (pic != null) {
                 crop(c, pic, r)
-                if (shape == WIDE) nameOverlay(c, g, sys, r)
+                if (shape == WIDE) { if (!nameless) nameOverlay(c, g, sys, r) }
                 else if (badge && sys != null) sysPill(c, sys, r)
             } else if (shape == TALL) {
                 // No tall grid yet: the square picture on top, the name under it
@@ -440,6 +450,7 @@ object TileDraw {
     private fun namePanel(c: Canvas, g: Game, sys: GameSystem?, r: RectF, tall: Boolean) {
         p.color = Palette.card()
         c.drawRect(r, p)
+        if (nameless) return
         val u = if (tall) r.width() else r.height()
         val pad = u * 0.08f
         tp.color = Palette.text()
@@ -457,6 +468,9 @@ object TileDraw {
 
     /** On a background picture: a soft shadow along the bottom with the name, the system and the play time. */
     private val widgetStrip = RectF()
+
+    /** While a see-through widget's tile is drawn: without the name, [widgetName] writes it (else it's there twice). */
+    var nameless = false
 
     /** A see-through Last played widget: the game's name and play time stay readable along the bottom. */
     fun widgetName(c: Canvas, g: Game, r: RectF, radius: Float) {
@@ -661,10 +675,8 @@ class BackdropDrawable : Drawable() {
             LauncherState.BottomStyle.PLAIN -> canvas.drawColor(Palette.bg())
             LauncherState.BottomStyle.COLOR -> colorWash(canvas, tint, tone)
             LauncherState.BottomStyle.ART -> {
-                val game = (item as? GameItem)?.game
-                val art = game?.let { Art.backdropOf(it) } ?: item?.takeIf { it !is GameItem }?.let { Backgrounds.get(it.key) }
-                if (art == null) { colorWash(canvas, tint, tone); return }   // no art yet: the system's color
-                val wash = Art.wash(art)
+                val wash = Art.backWash(item)
+                if (wash == null) { colorWash(canvas, tint, tone); return }   // no art yet: the system's color
                 val b = bounds
                 val s = maxOf(b.width().toFloat() / wash.width, b.height().toFloat() / wash.height)
                 val w = wash.width * s
@@ -696,6 +708,9 @@ class BackdropDrawable : Drawable() {
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.OPAQUE
 }
+
+/** "1 picture", "2 pictures". */
+fun counted(n: Int, one: String) = "$n $one" + if (n == 1) "" else "s"
 
 /** Same color, mixed toward white (f = 0 → same, 1 → white). */
 fun lighter(color: Int, f: Float): Int {

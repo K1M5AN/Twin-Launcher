@@ -193,7 +193,7 @@ class SecretTop(view: View) : TopPainter(view) {
                 rows.add("SESSIONS" to "%02d".format(count))
                 rows.add("LAST SEEN" to if (last > 0L) PlayTime.lastText(last).uppercase() else "NEVER")
             }
-            is FolderItem -> rows.add("CONTENTS" to "${item.count} FILES")
+            is FolderItem -> rows.add("CONTENTS" to counted(item.count, "FILE").uppercase())
             is AppItem -> {}
         }
         fileLine(item)?.let { rows.add("FILE" to it) }

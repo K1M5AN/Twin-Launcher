@@ -69,7 +69,7 @@ object Notes {
         if (shownIn?.get() === a) { detach(); place() }
     }
 
-    private fun isFront(a: Activity) = !a.isFinishing && !a.isDestroyed && front.any { it.get() === a }
+    internal fun isFront(a: Activity) = !a.isFinishing && !a.isDestroyed && front.any { it.get() === a }
 
     /** The screen for the message now: where it came from, else the one you're using, else any of Twin's in front. */
     private fun place() {

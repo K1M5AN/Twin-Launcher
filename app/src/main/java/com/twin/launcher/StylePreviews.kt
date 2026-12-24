@@ -27,13 +27,17 @@ class StylePreviews(ctx: Context) {
     private val bottoms = HashMap<TopStyle, Bitmap>()
     /** Styles drawn while one of their pictures was still loading: drawn again when pictures arrive. */
     private val waiting = HashSet<TopStyle>()
+    /** Styles whose pictures show something old: they stay on the screen until the new ones are drawn (no blink). */
+    private val old = HashSet<TopStyle>()
     private var key: String? = null
 
     // Bottom screen page: every bottom look, and the top screen in use (shown in each card's corner)
     private val looks = HashMap<BottomStyle, Bitmap>()
     private val waitingLooks = HashSet<BottomStyle>()
+    private val oldLooks = HashSet<BottomStyle>()
     private var now: Bitmap? = null
     private var nowWaiting = false
+    private var nowOld = false
     private var lookKey: String? = null
 
     /** The top screen's size (the real one when it's showing, else the Thor's). */
@@ -42,7 +46,8 @@ class StylePreviews(ctx: Context) {
 
     fun top(t: TopStyle): Bitmap? = tops[t]
     fun bottom(t: TopStyle): Bitmap? = bottoms[t]
-    fun has(t: TopStyle) = tops.containsKey(t)
+    /** False: its pictures have to be drawn (none yet, or old ones). */
+    fun has(t: TopStyle) = tops.containsKey(t) && t !in old
 
     /**
      * What the clock strip's RetroAchievements trophy shows for the selected game ("" = none: signed out, turned off, no
@@ -59,10 +64,10 @@ class StylePreviews(ctx: Context) {
         val st = LauncherState
         val k = listOf(st.selectedItem()?.key, tw, bw, st.theme, st.accent, st.cornerPct, st.bottomStyle,
             st.tab?.id, st.visible.size, st.onlyAllGames, st.gridSize, Art.epoch, Art.gameRev, topW, topH, st.gridStyle, FreeGrid.rev, st.squarePics, st.namesRev,
-            trophy()).joinToString("|")
+            trophy(), KeyboardPanel.isOn(dock.context)).joinToString("|")
         if (k != key) {
             key = k
-            tops.clear(); bottoms.clear(); waiting.clear()
+            old += tops.keys; waiting.clear()
         }
     }
 
@@ -71,27 +76,31 @@ class StylePreviews(ctx: Context) {
         val st = LauncherState
         val k = listOf(st.selectedItem()?.key, bw, nw, st.theme, st.accent, st.cornerPct, st.topStyle,
             st.tab?.id, st.visible.size, st.onlyAllGames, st.gridSize, Art.epoch, Art.gameRev, topW, topH, st.gridStyle, FreeGrid.rev, st.squarePics, st.namesRev,
-            trophy()).joinToString("|")
+            trophy(), KeyboardPanel.isOn(dock.context)).joinToString("|")
         if (k != lookKey) {
             lookKey = k
-            looks.clear(); waitingLooks.clear(); now = null; nowWaiting = false
+            oldLooks += looks.keys; waitingLooks.clear(); nowOld = true; nowWaiting = false
         }
     }
 
     fun look(b: BottomStyle): Bitmap? = looks[b]
-    fun hasLook(b: BottomStyle) = looks.containsKey(b)
+    fun hasLook(b: BottomStyle) = looks.containsKey(b) && b !in oldLooks
     /** The top screen in use, small. */
     fun now(): Bitmap? = now
+    val hasNow get() = now != null && !nowOld
 
     /** Let the pictures go (they're made again when needed). */
     fun clear() {
         tops.clear()
         bottoms.clear()
         waiting.clear()
+        old.clear()
         looks.clear()
         waitingLooks.clear()
+        oldLooks.clear()
         now = null
         nowWaiting = false
+        nowOld = false
         key = null
         lookKey = null
     }
@@ -99,9 +108,9 @@ class StylePreviews(ctx: Context) {
     /** Pictures arrived: the styles that were waiting for them are drawn again. Returns true if any. */
     fun artArrived(): Boolean {
         if (waiting.isEmpty() && waitingLooks.isEmpty() && !nowWaiting) return false
-        for (t in waiting) { tops.remove(t); bottoms.remove(t) }
-        for (b in waitingLooks) looks.remove(b)
-        if (nowWaiting) now = null
+        old += waiting
+        oldLooks += waitingLooks
+        if (nowWaiting) nowOld = true
         waiting.clear()
         waitingLooks.clear()
         nowWaiting = false
@@ -113,6 +122,7 @@ class StylePreviews(ctx: Context) {
         Art.missed = false
         val look = if (b == BottomStyle.MATCH) LauncherState.matchFor(LauncherState.topStyle) else b
         looks[b] = LauncherState.drawLook(look) { drawBottom(bw, sw, sh) }
+        oldLooks.remove(b)
         if (Art.missed) waitingLooks.add(b)
     }
 
@@ -121,6 +131,7 @@ class StylePreviews(ctx: Context) {
         Art.missed = false
         val t = LauncherState.topStyle
         now = LauncherState.drawAs(t) { drawTop(t, tw) }
+        nowOld = false
         if (Art.missed) nowWaiting = true
     }
 
@@ -131,6 +142,7 @@ class StylePreviews(ctx: Context) {
             tops[t] = drawTop(t, tw)
             bottoms[t] = drawBottom(bw, sw, sh)
         }
+        old.remove(t)
         if (Art.missed) waiting.add(t)
     }
 
@@ -183,12 +195,14 @@ class StylePreviews(ctx: Context) {
         for ((v, part) in parts) {
             val vh = (sh * part).toInt()
             if (v.width != sw || v.height != vh) v.layout(0, 0, sw, vh)
-            if (v === grid) grid.settle()
+            val rows = LauncherState.gridRows
+            if (v === grid) { grid.settle(); LauncherState.gridRows = grid.rowCount }     // (a look can draw by it: Metro's lines)
             c.save()
             c.translate(0f, y.toFloat())
             c.clipRect(0, 0, sw, vh)
             v.draw(c)
             c.restore()
+            LauncherState.gridRows = rows
             y += vh
         }
         return bmp

@@ -72,6 +72,9 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
         /** The Play button is on screen right now (so starting a game can show its animation). */
         var shown: PreviewView? = null; private set
 
+        /** Glass card: as bright as the glass may be behind the white text (0 … 1). */
+        private const val GLASS_MAX = 0.55f
+
         // Play animation timeline, as a fraction of LauncherState.LAUNCH_DELAY
         private const val PRESS_END = 0.22f
         private const val POP_END = 0.55f
@@ -293,7 +296,7 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
         val hit = onButton(e.x, e.y)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (!hit || st.launching != null) return false
+                if (!hit || st.launching != null || Framing.active) return false     // (not while you move its picture)
                 playPressed = true
                 invalidate()
             }
@@ -482,12 +485,12 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
         Ui.textLeft(c, Ui.ellipsize(chipText, bold, cw - ch * 0.8f), tx + ch * 0.4f, y, bold)
         if (item is GameItem || item is FolderItem) {
             val emu = sys?.let { s -> (item as? GameItem)?.let { st.emuFor(it.game, s) } ?: st.emuFor(s) }
-            val isApp = (item as? GameItem)?.game?.isApp == true || sys?.id == Game.ANDROID
+            val isApp = (item as? GameItem)?.game?.isApp == true || (item as? FolderItem)?.needsEmu == false || sys?.id == Game.ANDROID
             body.textSize = h * 0.032f
             body.color = if (emu == null && !isApp) showMissing else showBody
             body.alpha = alpha
             val ex = rect.right + h * 0.025f
-            val line = if (isApp) ((item as? GameItem)?.game?.let { st.appGameText(it) } ?: "Android games")
+            val line = if (isApp) ((item as? GameItem)?.game?.let { st.appGameText(it) } ?: (item as? FolderItem)?.let { st.appGamesText(it) } ?: "Android games")
                        else emu?.let { "Plays with ${it.name}" } ?: "No emulator found – press Y → Emulator"
             Ui.textLeft(c, Ui.ellipsize(line, body, tx + maxW - ex), ex, y, body)
         }
@@ -499,12 +502,10 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
             val sc = min(maxLogoW / logo.width, maxLogoH / logo.height)
             val lw = logo.width * sc
             val lh = logo.height * sc
-            iconPaint.alpha = alpha
-            // On the light veil, logos (often white) get a soft dark halo so they still read
-            if (showTone == Tone.LIGHT) iconPaint.setShadowLayer(h * 0.012f, 0f, 0f, 0x99000000.toInt())
-            c.drawBitmap(logo, null, RectF(tx, textTop - lh + slide, tx + lw, textTop + slide), iconPaint)
-            iconPaint.clearShadowLayer()
-            iconPaint.alpha = 255
+            // On the light veil a white logo gets a thin dark edge so it still reads, on the dark art a black one a light
+            // edge (not setShadowLayer: Android draws no shadow for pictures)
+            Logos.draw(c, logo, RectF(tx, textTop - lh + slide, tx + lw, textTop + slide), alpha,
+                edges = Logos.edgeOn(logo, if (showTone == Tone.LIGHT) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(), (h * 0.003f).coerceAtLeast(1.5f)))
         } else {
             title.color = showInk
             title.alpha = alpha
@@ -524,6 +525,20 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
     }
 
     // ================================================================ GLASS CARD
+
+    /** How bright (0 … 1) [src], drawn over the whole [panel], is at its brightest behind [r]. */
+    private fun brightest(src: android.graphics.Bitmap, r: RectF): Float {
+        val s = max(panel.width() / src.width, panel.height() / src.height)
+        var most = 0f
+        for (iy in 0..4) for (ix in 0..12) {
+            val x = r.left + r.width() * ix / 12f
+            val y = r.top + r.height() * iy / 4f
+            val bx = ((x - panel.centerX()) / s + src.width / 2f).toInt().coerceIn(0, src.width - 1)
+            val by = ((y - panel.centerY()) / s + src.height / 2f).toInt().coerceIn(0, src.height - 1)
+            most = max(most, Logos.light(src.getPixel(bx, by)))
+        }
+        return most
+    }
 
     private val glassClip = Path()
     private val glassFill = Paint()
@@ -587,6 +602,11 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
         if (blurSrc != null) drawFill(c, blurSrc, panel, washPaint) else c.drawColor(darker(tint, 0.3f))
         glassFill.color = tone.pick(0xCCFFFFFF.toInt(), 0x29FFFFFF, 0xD9000000.toInt())    // white frost · glass · black glass
         c.drawRect(glassRect, glassFill)
+        // (bright art behind the glass: darker there, just enough for the white text; dark art stays as it is)
+        if (tone == Tone.DARK && blurSrc != null) {
+            val l = brightest(blurSrc, glassRect) * 0.84f + 0.16f
+            if (l > GLASS_MAX) c.drawColor(((1f - GLASS_MAX / l) * 255).toInt() shl 24)
+        }
         c.restore()
         glassEdge.color = tone.pick(0xC8FFFFFF.toInt(), 0x5AFFFFFF, 0x40FFFFFF)
         glassEdge.strokeWidth = (h * 0.0025f).coerceAtLeast(2f)
@@ -627,7 +647,8 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
             val (lw, lh) = Logos.fit(logo, w * 0.32f, h * 0.22f)
             val bottom = glassRect.top - h * 0.03f
             logoBox.set(x0, bottom - lh, x0 + lw, bottom)
-            Logos.draw(c, logo, logoBox, alpha, edges = listOf(0xFF101014.toInt() to (h * 0.0025f).coerceAtLeast(1.5f)))
+            Logos.draw(c, logo, logoBox, alpha,
+                edges = listOf((if (Logos.dark(logo)) 0xFFF2F3F6.toInt() else 0xFF101014.toInt()) to (h * 0.0025f).coerceAtLeast(1.5f)))
         } else {
             title.color = showInk
             title.alpha = alpha
@@ -823,7 +844,7 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
     private fun clamp01(v: Float) = min(1f, max(0f, v))
 
     private fun drawMovingBanner(c: Canvas, w: Float, h: Float) {
-        if (!st.moving) return
+        if (!st.moving && !FreeGrid.flowMoving) return
         bold.textSize = h * 0.035f
         val msg = "Moving – use the D-pad or tap a spot, then press A"
         val bw2 = bold.measureText(msg) + h * 0.08f
@@ -887,8 +908,8 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
             p.color = (tint and 0x00FFFFFF) or (0x1F shl 24)
             c.drawRoundRect(panel, radius, radius, p)
         }
-        val textColor = if (onHero) 0xFFFFFFFF.toInt() else Palette.text()
-        val subColor = if (onHero) 0xFFD5DAE3.toInt() else Palette.subText()
+        val textColor = if (onHero) 0xFFFFFFFF.toInt() else Palette.pageText()
+        val subColor = if (onHero) 0xFFD5DAE3.toInt() else Palette.pageSubText()
 
         // Box art (keeps its own shape), or the colored card
         val slide = (1f - appear) * h * 0.04f
@@ -944,21 +965,22 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
 
         if (logo != null) {
             // The game's logo instead of the title text
-            val maxH = h * 0.3f
+            // (Next to a wide picture the Launch button is higher: less room above it)
+            val maxH = h * if (aspect > 1.2f) 0.2f else 0.3f
             val sc = min(maxW / logo.width, maxH / logo.height)
             val lw = logo.width * sc
             val lh = logo.height * sc
-            iconPaint.alpha = alpha
-            c.drawBitmap(logo, null, RectF(tx, y, tx + lw, y + lh), iconPaint)
-            iconPaint.alpha = 255
+            // (no background picture: a white logo gets a thin dark line on the light card, a black one a light line on the dark card)
+            Logos.draw(c, logo, RectF(tx, y, tx + lw, y + lh), alpha,
+                edges = Logos.edgeOn(logo, if (Logos.light(textColor) > 0.5f) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), (h * 0.004f).coerceAtLeast(1.5f)))
             y += lh + h * 0.06f
         } else {
-            // Title (up to 3 lines)
+            // Title (up to 3 lines, 2 next to a wide picture)
             y += ch * 0.4f
             title.color = textColor
             title.alpha = alpha
             title.textSize = h * 0.095f
-            val lines = Ui.wrap(item.title, title, maxW, 3)
+            val lines = Ui.wrap(item.title, title, maxW, if (aspect > 1.2f) 2 else 3)
             y += title.textSize * 0.2f
             for (l in lines) {
                 Ui.textLeft(c, l, tx, y + title.textSize * 0.5f, title)
@@ -999,7 +1021,7 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
         val bh = h * 0.12f
         drawPlay(c, item, tx, art.bottom - bh, bh, alpha, tx + maxW, textColor, subColor)
 
-        if (st.moving) {
+        if (st.moving || FreeGrid.flowMoving) {
             // Banner: you are moving this tile.
             bold.textSize = h * 0.045f
             val msg = "Moving – use the D-pad or tap a spot, then press A"
@@ -1026,6 +1048,7 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
             WidgetKind.CLOCK -> "Clock" to "A widget: in Edit you can move it, resize it, make it see-through or remove it."
             else -> (w?.label ?: "Widget") to "No games yet."
         }
+        Db.hold -> "Your games are safe" to "Twin can't read its list of them. Is the phone full? Free some space, then restart it."
         st.tab?.isApps == true && st.allApps.isNotEmpty() -> "All apps are hidden" to "Settings → Home & system → Choose which apps show."
         st.tab?.isApps == true -> "Loading apps…" to ""
         st.tab?.id == Tab.FAVS && st.games.isNotEmpty() -> "No favorites yet" to "Press SELECT on a game to add it here."
@@ -1035,10 +1058,10 @@ class PreviewView(ctx: Context) : View(ctx), LauncherState.Listener {
     }
 
     private fun drawEmpty(c: Canvas, w: Float, h: Float) {
-        title.color = Palette.text()
+        title.color = Palette.pageText()
         title.alpha = 255
         title.textSize = h * 0.08f
-        body.color = Palette.subText()
+        body.color = Palette.pageSubText()
         body.alpha = 255
         body.textSize = h * 0.045f
         val (big, small) = emptyText()

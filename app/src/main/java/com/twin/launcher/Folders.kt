@@ -86,8 +86,7 @@ object FolderIcons {
         val bmp = if (scale < 1f) Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true) else full
         dir(app).mkdirs()
         // Compress pictures (Settings → Box art) off: the file exactly as it came
-        if (Art.compress) file(app, id).outputStream().use { bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }
-        else file(app, id).writeBytes(bytes)
+        writePicture(file(app, id), bmp, bytes)
         main.post { cache[id] = bmp; missing.remove(id); LauncherState.refreshUi() }
         true
     } catch (_: Throwable) { false }
@@ -164,9 +163,8 @@ object Backgrounds {
         val bmp = if (scale < 1f) Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true) else full
         dir(app).mkdirs()
         // Compress pictures (Settings → Box art) off: the file exactly as it came
-        if (Art.compress) file(app, key).outputStream().use { bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }
-        else file(app, key).writeBytes(bytes)
-        main.post { cache.put(key, bmp); missing.remove(key); LauncherState.refreshUi() }
+        writePicture(file(app, key), bmp, bytes)
+        main.post { cache.put(key, bmp); missing.remove(key); Art.dropWash(key); LauncherState.refreshUi() }
         true
     } catch (_: Throwable) { false }
 
@@ -174,7 +172,23 @@ object Backgrounds {
         try { file(LauncherState.appContext, key).delete() } catch (_: Exception) { }
         cache.remove(key)
         missing.add(key)
+        Art.dropWash(key)
         LauncherState.refreshUi()
+    }
+}
+
+/**
+ * Saves a picture as [to]: [bmp], or [bytes] as they came (Compress pictures off). Written next to it first, then
+ * swapped in: if it can't be written (the phone is full), this throws and the picture you had stays.
+ */
+private fun writePicture(to: File, bmp: Bitmap, bytes: ByteArray) {
+    val tmp = File(to.path + ".tmp")
+    try {
+        if (!Art.compress) tmp.writeBytes(bytes)
+        else if (!tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }) throw Exception()
+        if (!tmp.renameTo(to)) throw Exception()
+    } finally {
+        tmp.delete()        // (gone already when it was swapped in)
     }
 }
 

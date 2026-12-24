@@ -30,6 +30,12 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
             }
             return best
         }
+
+        /**
+         * How far the controller ring reaches outside its button, at most (see [drawFocus]). A list's first row starts
+         * this far below the top of its [scrollArea], and the ring's button is scrolled this far in: the ring is never cut.
+         */
+        const val RING_ROOM = 14f
     }
 
     /**
@@ -59,6 +65,9 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
     protected val scrollArea = RectF()
     protected var scrollY = 0f
     protected var scrollMax = 0f
+    protected val glide = Glide(this)
+
+    override fun computeScroll() { glide.next(scrollY)?.let { scrollY = it.coerceIn(0f, scrollMax) } }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); st.addListener(this) }
     override fun onDetachedFromWindow() { st.removeListener(this); super.onDetachedFromWindow() }
@@ -74,15 +83,48 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
 
     /** Buttons the ring should not start on (e.g. Done / Back in a header). */
     protected open val notFirst: Set<String> = emptySet()
+    /**
+     * A small button in the corner of a bigger one (a picture's ✕, which removes it at once): the D-pad never lands
+     * on it on its way from somewhere else, see [nextInDirection].
+     */
+    protected open fun inCorner(id: String) = false
     /** The controller ring moved to [id] (or appeared there). */
     protected open fun focusMoved(id: String?) {}
     private fun firstBtn() = btns.firstOrNull { it.id !in notFirst } ?: btns.firstOrNull()
     private val ring = Ui.paint(android.graphics.Paint.Style.STROKE)
+    /** Where the ring was drawn last. */
+    protected val ringAt = RectF()
+
+    /** The row the ring was on is gone (✕ on a folder …): the row you can see nearest to where it was. */
+    private fun nearRing(): Btn? = btns
+        .filter { it.clip != null && it.id !in notFirst && it.rect.height() >= it.full.height() * 0.5f }
+        .minByOrNull { abs(it.full.centerY() - ringAt.centerY()) + abs(it.full.centerX() - ringAt.centerX()) * 0.25f }
+
+    /** The button you tapped last (null once you scrolled on). */
+    protected var tapped: String? = null
+    /** The button the list keeps still at (the ring's, or the one you tapped), and how far down the list it was. */
+    protected var hold: Pair<String, Float>? = null
+
+    /** Rows came or went above it (a new folder is in the list …): the list moves along, so it stays where you saw it. */
+    private fun holdStill() {
+        val b = (if (showFocus) focusId else tapped)?.let { id -> btns.firstOrNull { it.id == id && it.clip != null } }
+        val was = hold
+        hold = b?.let { it.id to it.full.top + scrollY }
+        if (b == null || was?.first != b.id) return
+        val by = b.full.top + scrollY - was.second
+        if (abs(by) < 1f || dragging) return
+        val to = (glide.settled(scrollY) + by).coerceIn(0f, scrollMax)
+        glide.stop()
+        if (to != scrollY) { scrollY = to; postInvalidateOnAnimation() }
+    }
 
     /** Draw the focus ring; call at the end of onDraw. */
     protected fun drawFocus(c: Canvas) {
+        holdStill()
         if (!showFocus) return
-        val b = btns.firstOrNull { it.id == focusId } ?: firstBtn()?.also { focusId = it.id } ?: return
+        val b = btns.firstOrNull { it.id == focusId } ?: (if (focusId != null) nearRing() else null) ?: firstBtn() ?: return
+        focusId = b.id
+        ringAt.set(b.full)
         // Same shape as the button, just outside its edge (never covering it)
         val sw = (min(b.full.height(), b.full.width()) * 0.06f).coerceIn(3f, 8f)
         val o = sw / 2 + 3f
@@ -114,19 +156,20 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
         if (dir != null) {
             val cur = btns.firstOrNull { it.id == focusId }
             if (!showFocus || cur == null) {
-                showFocus = true
-                if (cur == null) focusId = firstBtn()?.id
-                focusMoved(focusId)
+                showRing(cur)
             } else {
-                nextInDirection(cur, dir.first, dir.second)?.let { focusId = it.id; Sounds.move(); keepVisible(it.full); focusMoved(it.id) }
+                nextInDirection(cur, dir.first, dir.second)?.let { focusId = it.id; Sounds.move(); keepVisible(it); focusMoved(it.id) }
             }
             invalidate()
             return true
         }
         when (keyCode) {
             android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> {
-                val repeatable = focusId?.let { it.endsWith(":minus") || it.endsWith(":plus") } == true
-                if (first || repeatable) btns.firstOrNull { it.id == focusId }?.action?.invoke()
+                val cur = btns.firstOrNull { it.id == focusId }
+                // No ring on the screen (you touched it since): A shows it first, it never presses something you can't see
+                if (!showFocus || cur == null) { if (first) showRing(cur); invalidate(); return true }
+                val repeatable = cur.id.endsWith(":minus") || cur.id.endsWith(":plus")
+                if (first || repeatable) cur.action()
                 invalidate()
                 return true
             }
@@ -137,6 +180,21 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
     }
 
     /**
+     * The ring comes back: on [cur], where it was, if that's still on the screen. If you scrolled away from it with a
+     * finger: on the first row you can see now. (None yet: the first button.)
+     */
+    private fun showRing(cur: Btn?) {
+        showFocus = true
+        val seen = cur != null && (cur.clip == null || cur.rect.height() >= cur.full.height() * 0.5f)
+        val b = if (seen) cur
+            else (if (cur != null) btns.firstOrNull { it.clip != null && it.id !in notFirst && it.rect.height() >= it.full.height() * 0.9f } else null)
+                ?: firstBtn() ?: return
+        focusId = b.id
+        keepVisible(b)
+        focusMoved(b.id)
+    }
+
+    /**
      * L1 / R1 in a long list: the ring jumps about a screenful up or down, to the button there nearest the one it's
      * on (the list scrolls with it). Not in a list that fits on the screen (nothing to jump over).
      */
@@ -144,9 +202,7 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
         if (scrollMax <= 0f) return false
         val cur = btns.firstOrNull { it.id == focusId }
         if (!showFocus || cur == null) {         // like the D-pad: the first press shows the ring
-            showFocus = true
-            if (cur == null) focusId = firstBtn()?.id
-            focusMoved(focusId)
+            showRing(cur)
             invalidate()
             return true
         }
@@ -156,7 +212,7 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
         val b = btns.getOrNull(i) ?: return true    // already at the end
         focusId = b.id
         Sounds.move()
-        keepVisible(b.full)
+        keepVisible(b)
         focusMoved(b.id)
         invalidate()
         return true
@@ -168,6 +224,9 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
      * one off to the side, and the nearest edge counts, not the middle. So Down from "Done" goes to
      * the first row under it, not to a small button far down that happens to sit at the same x.
      * Left / Right only move to something beside the button (a row's − + or ✕), else nothing happens.
+     * A button in another one's corner ([inCorner]) is only reached from that one, with Left / Right.
+     * Up / Down goes through all of a scrolling list first, also past a row that's only text, and then out of it (to the
+     * header). From outside it, only to the rows you can see, not to one scrolled away behind the header.
      */
     private fun nextInDirection(cur: Btn, dx: Int, dy: Int): Btn? {
         val a = cur.full
@@ -175,8 +234,11 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
         var best: Btn? = null
         var bestScore = Float.MAX_VALUE
         var bestInLine = false
+        var bestInList = false
         for (b in btns) {
             if (b === cur || b.full.isEmpty) continue
+            if (cur.clip == null && b.clip != null && b.rect.isEmpty) continue
+            if (inCorner(b.id) && (vertical || !a.contains(b.full))) continue
             val r = b.full
             val along = (r.centerX() - a.centerX()) * dx + (r.centerY() - a.centerY()) * dy
             if (along <= 1f) continue
@@ -192,44 +254,83 @@ abstract class TouchCanvasView(ctx: Context) : View(ctx), LauncherState.Listener
             if (!vertical && !inLine) continue    // Left / Right only to something beside it, never up or down
             val side = if (vertical) abs(r.centerX() - a.centerX()) else abs(r.centerY() - a.centerY())
             val score = gap * 8f + along + side * (if (inLine) 0.5f else 2.5f)
-            if (inLine && !bestInLine || inLine == bestInLine && score < bestScore) {
-                best = b; bestScore = score; bestInLine = inLine
+            val inList = vertical && cur.clip != null && b.clip != null
+            val better = when {
+                inList != bestInList -> inList
+                inLine != bestInLine -> inLine
+                else -> score < bestScore
             }
+            if (better) { best = b; bestScore = score; bestInLine = inLine; bestInList = inList }
         }
         return best
     }
 
-    private fun keepVisible(r: RectF) {
-        if (scrollMax <= 0f) return
-        if (r.top < scrollArea.top) scrollY = (scrollY - (scrollArea.top - r.top) - r.height() * 0.3f).coerceIn(0f, scrollMax)
-        else if (r.bottom > scrollArea.bottom) scrollY = (scrollY + (r.bottom - scrollArea.bottom) + r.height() * 0.3f).coerceIn(0f, scrollMax)
+    /**
+     * Scrolls so [b] and the ring round it are in sight. (A button that doesn't scroll, like Close: nothing to do.) On the
+     * list's first or last button it goes all the way, so what's only written above or below it shows too.
+     */
+    private fun keepVisible(b: Btn) {
+        if (scrollMax <= 0f || b.clip == null) return
+        if (glide.flicked) glide.stop()
+        // Seen from where the list will be when it stops
+        val at = glide.settled(scrollY)
+        val top = b.full.top + scrollY - at
+        val bottom = b.full.bottom + scrollY - at
+        val more = max(b.full.height() * 0.3f, RING_ROOM)
+        val list = btns.filter { it.clip != null }
+        val to = when {
+            bottom + at + RING_ROOM <= scrollArea.bottom && list.none { it.full.bottom <= b.full.top + 1f } -> 0f
+            top + at - scrollMax - RING_ROOM >= scrollArea.top && list.none { it.full.top >= b.full.bottom - 1f } -> scrollMax
+            top - RING_ROOM < scrollArea.top -> {
+                val up = at - (scrollArea.top - top) - more
+                // (nearly at the top: all the way, so the first label isn't left half cut)
+                if (up < b.full.height() * 0.6f) 0f else up.coerceAtMost(scrollMax)
+            }
+            bottom + RING_ROOM > scrollArea.bottom -> (at + (bottom - scrollArea.bottom) + more).coerceIn(0f, scrollMax)
+            else -> return
+        }
+        if (to != at) glide.slide(scrollY, to)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         showFocus = false
+        glide.finger(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // (a list still going after a flick: this touch only stops it)
+                val moving = glide.flicked
+                glide.stop()
                 downX = e.x; downY = e.y; dragging = false; downScroll = scrollY
-                pressed = hit(e.x, e.y)?.id
+                pressed = if (moving) null else hit(e.x, e.y)?.id
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
                 val dy = e.y - downY
-                if (!dragging && abs(dy) > slop && scrollMax > 0 && scrollArea.contains(downX, downY)) dragging = true
                 if (!dragging && (abs(e.x - downX) > slop * 2 || abs(dy) > slop * 2)) pressed = null
                 if (dragging) {
-                    pressed = null
                     scrollY = (downScroll - dy).coerceIn(0f, scrollMax)
+                } else if (abs(dy) > slop && scrollMax > 0 && scrollArea.contains(downX, downY)) {
+                    dragging = true          // from here on it follows the finger (no jump by the way so far)
+                    tapped = null
+                    pressed = null
+                    downY = e.y
                 }
                 invalidate()
             }
             MotionEvent.ACTION_UP -> {
+                val v = glide.lift()
+                if (dragging) glide.flick(scrollY, v, scrollMax)
                 val b = if (!dragging) hit(e.x, e.y) else null
                 val was = pressed
                 pressed = null
                 dragging = false
                 invalidate()
-                if (b != null && b.id == was) b.action()
+                if (b != null && b.id == was) {
+                    tapped = b.id
+                    // (at once: the tap can open another page before the list is drawn again)
+                    hold = if (b.clip != null) b.id to b.full.top + scrollY else null
+                    b.action()
+                }
             }
             MotionEvent.ACTION_CANCEL -> { pressed = null; dragging = false; invalidate() }
         }
@@ -328,9 +429,9 @@ class BottomBarView(ctx: Context) : TouchCanvasView(ctx) {
             val dw = text.measureText("Done") + bh * 1.2f
             rect.set(w - m - dw, top, w - m, top + bh)
             pill(c, rect, "done", "Done", st.accent, Palette.onAccent(), size) { if (padCarry) FreeGrid.flowDrop() else st.stopMoving(); Sounds.ok() }
-            small.color = Palette.text()
+            small.color = if (Wallpapers.picture(Wallpapers.Screen.BOTTOM) != null) Palette.text() else Palette.pageText()
             small.textSize = size
-            val how = if (padCarry) "Moving: use the D-pad, then A" else "Moving: tap a new spot, or use the D-pad"
+            val how = if (padCarry && !FreeGrid.flowMoving) "Moving: use the D-pad, then A" else "Moving: tap a new spot, or use the D-pad"
             Ui.textLeft(c, Ui.ellipsize(how, small, rect.left - m * 2), m, h / 2, small)
             return
         }
@@ -591,6 +692,8 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
      */
     private val pageFocus = HashMap<String, String?>()
     private val pageScroll = HashMap<String, Float>()
+    private val pageHold = HashMap<String, Pair<String, Float>?>()
+    private val pageRing = HashMap<String, RectF>()
     override val notFirst = setOf("done", "back", "cancel")
     /** Look & sound → Top screen / Bottom screen: the list of styles ("top" / "bottom"), or null. */
     private var styleList: String? = null
@@ -607,8 +710,12 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             previews?.clear()
             pageFocus.clear()
             pageScroll.clear()
+            pageHold.clear()
+            pageRing.clear()
             lastPage = null
             focusId = null
+            tapped = null
+            hold = null
             scrollY = 0f
         }
         invalidate()
@@ -637,23 +744,24 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                 return@findGone
             }
             val mb = if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / 1048576.0) else "${(bytes + 1023) / 1024} KB"
-            val theme = if (st.darkUi) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-            android.app.AlertDialog.Builder(ctx, theme)
-                .setMessage("${files.size} pictures ($mb) belong to games that aren't in your games any more. Delete them?")
+            Dialogs.show(Dialogs.builder(ctx)
+                .setMessage(if (files.size == 1) "1 picture ($mb) belongs to a game that isn't in your games any more. Delete it?"
+                    else "${files.size} pictures ($mb) belong to games that aren't in your games any more. Delete them?")
                 .setPositiveButton("Delete") { _, _ ->
                     Art.removeFiles(files) { n ->
-                        Notes.show(ctx, "$n pictures deleted ($mb)")
+                        Notes.show(ctx, counted(n, "picture") + " deleted ($mb)")
                         invalidate()
                     }
                 }
                 .setNegativeButton("Cancel", null)
-                .show()
+                .create())
         }
     }
 
     private fun cornersDialog() {
         Sounds.ok()
-        val ctx = context
+        val b = Dialogs.builder(context)
+        val ctx = b.context             // (with the window's own colors)
         val dp = ctx.resources.displayMetrics.density
         val label = android.widget.TextView(ctx).apply {
             textSize = 22f
@@ -700,13 +808,12 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             addView(label)
             addView(bar)
         }
-        val theme = if (st.darkUi) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-        android.app.AlertDialog.Builder(ctx, theme)
+        Dialogs.show(b
             .setTitle("Tile corners")
             .setView(box)
             .setPositiveButton("Done", null)
             .setNeutralButton("Reset (${LauncherState.DEFAULT_CORNERS} %)") { _, _ -> st.setCornerPct(LauncherState.DEFAULT_CORNERS) }
-            .show()
+            .create())
         bar.requestFocus()
     }
 
@@ -972,6 +1079,8 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
     // with it in the corner. Moving onto one shows it on the top screen for real; A (or a tap) uses it.
 
     private var previews: StylePreviews? = null
+    /** Settings isn't on a screen (closed, or something covers it): the pictures of the looks go (made again when they show). */
+    fun dropHidden() { if (windowVisibility != VISIBLE || !isShown) { previews?.clear(); previews = null } }
     private var revealFocus = false
     private val picPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val clipPath = android.graphics.Path()
@@ -1099,7 +1208,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             // The bottom screen in this look
             picRect.set(x + pad, y + pad, x + pad + pw, y + pad + ph)
             val bmp = pv.look(b)
-            if (bmp == null && (next == null || b == focused)) next = b
+            if (!pv.hasLook(b) && (next == null || b == focused)) next = b
             picture(c, bmp, picRect, prad, (lookColor(b) and 0x00FFFFFF) or (0x55 shl 24))
             // The top screen in use, in the top-right corner (it sits above the bottom one on the Thor)
             miniRect.set(picRect.right - pad - nw, picRect.top + pad, picRect.right - pad, picRect.top + pad + nh)
@@ -1121,7 +1230,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         // Make the next missing picture: the top screen first (it's in every card), then the one you're on,
         // then what's on screen, then the rest
         when {
-            pv.now() == null -> pv.renderNow(nw.toInt())
+            !pv.hasNow -> pv.renderNow(nw.toInt())
             else -> (next ?: looks.firstOrNull { !pv.hasLook(it) })?.let { pv.renderLook(it, pw.toInt(), sw, sh) } ?: return
         }
         postInvalidateOnAnimation()
@@ -1177,7 +1286,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             // The top screen
             picRect.set(x + pad, y + pad, x + pad + pw, y + pad + ph)
             val top = pv.top(t)
-            if (top == null && (next == null || t == focused)) next = t
+            if (!pv.has(t) && (next == null || t == focused)) next = t
             picture(c, top, picRect, prad, (t.swatch and 0x00FFFFFF) or (0x66 shl 24))
             // Its bottom screen, like the Thor's second screen (white frame, a little shadow)
             miniRect.set(picRect.right - pad - mw, picRect.bottom - mh * 0.62f, picRect.right - pad, picRect.bottom - mh * 0.62f + mh)
@@ -1233,13 +1342,16 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         if (page != lastPage) {
             // Leaving a page: remember its spot. Coming to a page: go back to where you were on it.
             val from = lastPage
-            from?.let { pageFocus[it] = focusId; pageScroll[it] = scrollY }
+            from?.let { pageFocus[it] = focusId; pageScroll[it] = glide.settled(scrollY); pageHold[it] = hold; pageRing[it] = RectF(ringAt) }
             lastPage = page
             focusId = when {
                 page == "main" && from != null && Group.entries.any { it.name == from } -> "group:$from"
                 else -> pageFocus[page]?.takeIf { it !in notFirst }   // never start on Done / Back
             }
             scrollY = pageScroll[page] ?: 0f
+            pageRing[page]?.let { ringAt.set(it) }
+            hold = pageHold[page]
+            tapped = hold?.first
         }
 
         // Header: round ‹ (back a page; on the Settings page it closes them), the group's icon, the title, key hints
@@ -1264,7 +1376,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         val hw = SheetStyle.hintsWidth(hints, 26 * s, small)
         val right = w - padX
         val showHints = right - hw - tx > 420 * s
-        if (showHints) SheetStyle.hints(c, hints, right, headerY, 26 * s, small, p)
+        if (showHints) SheetStyle.hints(c, hints, right, headerY, 26 * s, small, p, page = true)
         val title = when {
             chooser != null -> "What's in this folder?"
             making && g != null -> "Create ROM folders"
@@ -1277,7 +1389,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             else -> "Settings"
         }
         text.typeface = SheetStyle.face(2)
-        text.color = Palette.text()
+        text.color = Palette.pageText()
         text.textSize = 58 * s
         val titleRight = if (showHints) right - hw - 26 * s else right
         Ui.textLeft(c, Ui.ellipsize(SheetStyle.label(title), text, max(10f, titleRight - tx)), tx, headerY, text)
@@ -1302,12 +1414,13 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
     // ================================================================ main page: group tiles
 
     private fun summary(g: Group): String = when (g) {
-        Group.GAMES -> "${st.games.size} games · ${st.folders.size} folder" + (if (st.folders.size == 1) "" else "s") +
+        Group.GAMES -> counted(st.games.size, "game") + " · " + counted(st.folders.size, "folder") +
             if (!st.hasFileAccess) " · needs access" else ""
         Group.EMULATORS -> {
             val sys = systemsInUse()
             val missing = Systems.all.count { it.id in sys && st.emuFor(it) == null }
-            "${sys.size} systems" + if (missing > 0) " · $missing need one" else " · all set"
+            if (sys.isEmpty()) "No ROM games yet"
+            else counted(sys.size, "system") + if (missing > 0) " · $missing need one" else " · all set"
         }
         Group.ART -> when {
             Sgdb.Auto.running -> "Scraping ${Sgdb.Auto.done}/${Sgdb.Auto.total}"
@@ -1317,7 +1430,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         Group.LOOK -> st.topStyle.short + " · " + st.theme.label.substringBefore(" (").lowercase() + " · " +
             (if (st.bottomStyle == LauncherState.BottomStyle.MATCH) "bottom matches" else st.bottomStyle.label.lowercase()) + " · " + st.accentName +
             " · " + st.gridStyle.short + " · sounds " + if (st.soundOn) "on" else "off"
-        Group.HOME -> "Two screens, default home app, Android settings"
+        Group.HOME -> "Two screens · keyboard " + (if (KeyboardPanel.isOn(context)) "on" else "off") + " · home app, Android settings"
         // (Words joined by no-break spaces stay together when the two lines wrap: "sign in", "1234 points" …)
         Group.ACHIEVEMENTS -> when {
             Ra.signedIn && Ra.keyRejected -> "Web API key not accepted · sign\u00A0in\u00A0again"
@@ -1375,7 +1488,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         }
         small.typeface = SheetStyle.face(0)
         small.textSize = 26 * s
-        small.color = Palette.subText()
+        small.color = Palette.pageSubText()
         val fy = top + rowsN * ch + (rowsN - 1) * gap + 47 * s
         Ui.textCentered(c, "Twin Launcher " + appVersion() + " · START closes Settings", w / 2, fy, small)
         text.typeface = plainBold
@@ -1422,12 +1535,12 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         }
     }
 
-    /** The systems your games are for (not Android apps): worked out again only when the game list changes. */
+    /** The systems your games are for that need an emulator (not Android apps, not Windows games): worked out again only when the game list changes. */
     private var systemsOf: List<Game>? = null
     private var systems: Set<String> = emptySet()
     private fun systemsInUse(): Set<String> {
         val games = st.games
-        if (games !== systemsOf) { systems = games.mapTo(HashSet()) { it.system } - Game.ANDROID; systemsOf = games }
+        if (games !== systemsOf) { systems = games.filter { !it.isApp }.mapTo(HashSet()) { it.system }.filterTo(HashSet()) { Systems.byId[it]?.emus?.isNotEmpty() == true }; systemsOf = games }
         return systems
     }
 
@@ -1474,7 +1587,8 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         val gc = group?.color ?: st.accent
         val left = padX
         val right = w - padX
-        var y = scrollArea.top + 6 * s - scrollY
+        // (a page that starts with a row, not with a label: room for the ring above it)
+        var y = scrollArea.top + (if (items.firstOrNull() is String) 6 * s else max(6 * s, RING_ROOM)) - scrollY
 
         c.save()
         c.clipRect(scrollArea)
@@ -1486,7 +1600,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                 val gapTop = if (i == 0) 8 * s else 30 * s
                 small.typeface = SheetStyle.face(2)
                 small.textSize = 23 * s
-                small.color = Palette.subText()
+                small.color = Palette.pageSubText()
                 small.letterSpacing = 0.14f
                 Ui.textLeft(c, Ui.ellipsize(item, small, right - left - 52 * s), left + 26 * s, y + gapTop + 11.5f * s, small)
                 small.letterSpacing = 0f
@@ -1511,7 +1625,8 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
 
         val contentH = y + 44 * s + scrollY - scrollArea.top
         scrollMax = max(0f, contentH - scrollArea.height())
-        scrollY = scrollY.coerceIn(0f, scrollMax)
+        // (the list got shorter, a row at its end is gone: drawn once more, where it ends now)
+        if (scrollY > scrollMax) { scrollY = scrollMax; hold = null; tapped = null; postInvalidateOnAnimation() }
     }
 
     private fun drawRow(c: Canvas, r: RowSpec, left: Float, top: Float, right: Float, rh: Float, s: Float, gc: Int, divider: Boolean) {
@@ -1803,11 +1918,13 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
             }
 
             Group.EMULATORS -> {
-                val sysIds = st.games.map { it.system }.toSet()
+                // (not Android games and Windows shortcuts: those start by themselves)
+                val sysIds = st.games.filter { !it.isApp }.map { it.system }.toSet()
                 val systems = Systems.all.filter { it.id in sysIds && it.emus.isNotEmpty() }
                 if (systems.isEmpty()) {
-                    section("NO GAMES YET")
-                    row(RowSpec("noemu", "Add your games first", "Games & folders  ›", st.accent, ic = "folder") { open(Group.GAMES) })
+                    section("NO ROM GAMES YET")
+                    row(RowSpec("noemu", "Add your games first", "Games & folders  ›", st.accent, ic = "folder",
+                        desc = if (st.games.isEmpty()) null else "Windows and Android games open in their own app") { open(Group.GAMES) })
                 } else {
                     section("TAP A SYSTEM TO CHOOSE ITS EMULATOR")
                     for (s in systems) {
@@ -1892,11 +2009,11 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                 row(RowSpec("artgone", "Pictures of games that are gone", "Check  ›", ic = "trash",
                     desc = "Games you deleted leave their pictures behind") { cleanGone() })
                 row(RowSpec("sgdel", "Delete all scraped pictures", ic = "trash", red = true) {
-                    android.app.AlertDialog.Builder(context)
+                    Dialogs.show(Dialogs.builder(context)
                         .setMessage("Delete all pictures downloaded from SteamGridDB (tiles, box art, backgrounds, logos)? Your own images next to your ROMs stay.")
                         .setPositiveButton("Delete") { _, _ -> Art.removeAllSaved(); Sgdb.clearMissed(); st.refreshUi() }
                         .setNegativeButton("Cancel", null)
-                        .show()
+                        .create())
                 })
             }
 
@@ -1974,18 +2091,25 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                     desc = if (st.appsUseFreeScreen) "New apps and pages open on the bottom" else "New apps and pages replace the top one",
                     seg = listOf("Bottom", "Replace"), segAt = if (st.appsUseFreeScreen) 0 else 1,
                     onSeg = { if ((it == 0) != st.appsUseFreeScreen) st.toggleFreeScreen() }))
-                // Twin keyboard: 3 steps, then where it opens (KeyboardPanel). Each step shows ✓ once done.
+                // Twin keyboard: on / off, its 3 steps, then where it opens (KeyboardPanel). Each step shows ✓ once done.
                 section("KEYBOARD  (Twin keyboard)")
                 val kb = TwinKeyboard.status(context)
-                row(RowSpec("kb1", "1. Turn on Twin keyboard", if (kb.on) "On ✓" else "Open  ›", if (kb.on) st.accent else null,
+                val kbOn = KeyboardPanel.isOn(context)
+                row(RowSpec("kbon", "Twin keyboard", ic = "keyboard", sw = kbOn, desc = when {
+                    kbOn && kb.ready -> "On: for text boxes, and its button in the dock"
+                    kbOn -> "On: do the steps below once"
+                    kb.main && TwinKeyboard.other(context) == null -> "Off, but text boxes still open it: you have no other keyboard"
+                    else -> "Off: no button in the dock, text boxes get your other keyboard"
+                }) { switchKeyboard(!kbOn) })
+                if (kbOn) row(RowSpec("kb1", "1. Turn on Twin keyboard", if (kb.on) "On ✓" else "Open  ›", if (kb.on) st.accent else null,
                     ic = "keyboard", desc = "In Android's keyboard list (it shows its usual warning)") {
                     TwinKeyboard.forgetStatus(); Launch.keyboardSettings(context)
                 })
-                row(RowSpec("kb2", "2. Let it open on the bottom screen", if (kb.overlay) "Allowed ✓" else "Allow  ›", if (kb.overlay) st.accent else null,
+                if (kbOn) row(RowSpec("kb2", "2. Let it open on the bottom screen", if (kb.overlay) "Allowed ✓" else "Allow  ›", if (kb.overlay) st.accent else null,
                     ic = "bottom", desc = "Lets it show over an app down there") {
                     TwinKeyboard.forgetStatus(); Launch.overlaySettings(context)
                 })
-                row(RowSpec("kb3", "3. Make it your main keyboard", if (kb.main) "Main ✓" else "Choose  ›", if (kb.main) st.accent else null,
+                if (kbOn) row(RowSpec("kb3", "3. Make it your main keyboard", if (kb.main) "Main ✓" else "Choose  ›", if (kb.main) st.accent else null,
                     ic = "keyboard", desc = "Android asks which keyboard to use") {
                     TwinKeyboard.forgetStatus()
                     if (!TwinKeyboard.enabled(context)) toast("Do step 1 first")
@@ -1996,7 +2120,7 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                     }
                 })
                 val kbBottom = KeyboardPanel.onBottom(context)
-                row(RowSpec("kbwhere", "Where it opens", ic = "keyboard", seg = listOf("Bottom screen", "With the app"), segAt = if (kbBottom) 0 else 1,
+                if (kbOn) row(RowSpec("kbwhere", "Where it opens", ic = "keyboard", seg = listOf("Bottom screen", "With the app"), segAt = if (kbBottom) 0 else 1,
                     desc = if (kbBottom) "Lower half of the bottom screen" else "On the app's screen, like other keyboards",
                     onSeg = { KeyboardPanel.setOnBottom(context, it == 0); st.refreshUi() }))
                 // The bottom screen while a game you started plays up there (two screens only)
@@ -2019,6 +2143,16 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                         desc = "Every game, unless it has its own (Y on a game)") {
                         NowPlaying.openEditor(context, null)
                     })
+                    // Black instead (and nothing of Twin in front) while a Windows game plays: see Rest.kt
+                    row(RowSpec("rest", "Twin steps aside for", ic = "play", seg = listOf("Windows", "All games", "Off"), segAt = Rest.mode.ordinal,
+                        desc = "Black bottom screen · tap twice: your games",
+                        onSeg = { Rest.setMode(Rest.Mode.entries[it]); Sounds.ok() }))
+                    val watch = FrontWatch.allowed(context)
+                    row(RowSpec("restwatch", "Keep Windows games safe next to other apps", if (watch) "On ✓" else "Allow  ›", if (watch) st.accent else null,
+                        ic = "bottom", desc = if (watch) "A browser or guide on the bottom screen doesn't close them"
+                        else "Allow “Display over other apps”, so a browser down there doesn't close them") {
+                        TwinKeyboard.forgetStatus(); Launch.overlaySettings(context)
+                    })
                 }
                 section("APPS SCREEN  (•••, the X button)")
                 val hiddenN = st.hiddenAppCount
@@ -2027,7 +2161,9 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                     openApps()
                 })
                 section("HOME SCREEN")
-                row(RowSpec("home", "Make Twin your home screen", "Default home app  ›", ic = "home") { Launch.homeSettings(context) })
+                val home = st.canUseShortcuts
+                row(RowSpec("home", if (home) "Twin is your home screen" else "Make Twin your home screen", if (home) "On ✓" else "Default home app  ›",
+                    if (home) st.accent else null, ic = "home") { Launch.homeSettings(context) })
                 section("ANDROID")
                 row(RowSpec("android", "Android settings", "›", ic = "android") { Launch.settings(context) })
                 row(RowSpec("appinfo", "Twin app info & permissions", "›", ic = "info") { Launch.ownAppInfo(context) })
@@ -2062,13 +2198,11 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
                         else prof?.let { "${it.points} points" + if (it.softPoints > 0) " · ${it.softPoints} softcore" else "" } ?: "RetroAchievements",
                         action = if (bad) ({ RaSheets.signInDialog(context) { invalidate() } }) else null))
                     row(RowSpec("achout", "Sign out", ic = "x", red = true, desc = "Your achievements stay on retroachievements.org") {
-                        // (Dark or light like the sign-in box)
-                        android.app.AlertDialog.Builder(context, if (st.darkUi) android.R.style.Theme_DeviceDefault_Dialog_Alert
-                            else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                        Dialogs.show(Dialogs.builder(context)
                             .setMessage("Sign out of RetroAchievements? To sign in again you'll need your Web API key.")
                             .setPositiveButton("Sign out") { _, _ -> Ra.signOut(); Sounds.ok(); invalidate() }
                             .setNegativeButton("Cancel", null)
-                            .show()
+                            .create())
                     })
                     section("SHOW")
                     row(RowSpec("achtop", "Progress on the top screen", ic = "top", desc = "Trophy and achievements next to the clock",
@@ -2122,6 +2256,21 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
         }
     }
 
+    /** Settings → Keyboard: Twin keyboard on / off. */
+    private fun switchKeyboard(on: Boolean) {
+        KeyboardPanel.setOn(context, on)
+        Sounds.ok()
+        if (on) {
+            // Turning it off gave text boxes your other keyboard: only you can give them back, in Android's own list
+            val kb = TwinKeyboard.status(context, fresh = true)
+            if (kb.on && !kb.main) {
+                toast("Choose Twin keyboard in Android's list")
+                TwinKeyboard.choose(context)
+            }
+        }
+        invalidate()
+    }
+
     /** Settings → Wallpaper: choose one (it replaces the old one), on / off, move, shade, delete. */
     private fun wallpaperMenu(s: Wallpapers.Screen) {
         val ctx = context
@@ -2159,20 +2308,21 @@ class OptionsView(ctx: Context) : TouchCanvasView(ctx) {
     private fun confirmMove(to: java.io.File?, name: String) {
         val n = Art.savedCount
         val go = {
-            toast(if (n > 0) "Moving $n pictures…" else "Saving pictures in $name")
+            toast(if (n > 0) "Moving " + counted(n, "picture") + "…" else if (to == null) "Saving pictures inside the app" else "Saving pictures in $name")
             Art.changeFolder(to) { moved, ok ->
-                toast(if (ok) (if (moved > 0) "Moved $moved pictures to $name" else "Pictures will be saved in $name")
-                      else "Can't save there. Allow file access, or pick another folder.")
+                toast(if (ok) (if (moved > 0) "Moved " + counted(moved, "picture") + (if (to == null) " into the app" else " to $name")
+                          else if (to == null) "Pictures will be saved inside the app" else "Pictures will be saved in $name")
+                      else "Can't save there. Is it full? Allow file access, or pick another folder.")
                 invalidate()
             }
         }
         if (n == 0) { go(); return }
-        android.app.AlertDialog.Builder(context)
-            .setTitle("Save pictures in $name?")
-            .setMessage("Twin will move your $n saved pictures there. Only Twin's own picture files are moved.")
+        Dialogs.show(Dialogs.builder(context)
+            .setTitle(if (to == null) "Save pictures inside the app?" else "Save pictures in $name?")
+            .setMessage("Twin will move your ${counted(n, "saved picture")} there. Only Twin's own picture files are moved.")
             .setPositiveButton("Move") { _, _ -> go() }
             .setNegativeButton("Cancel", null)
-            .show()
+            .create())
     }
 
     companion object {

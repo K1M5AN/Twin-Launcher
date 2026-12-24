@@ -152,7 +152,8 @@ object Vhs {
                 xx += dh * 0.28f
                 continue
             }
-            val bits = when (ch) { in '0'..'9' -> SEG[ch - '0']; '-' -> SEG[10]; else -> 0 }
+            val n = Character.digit(ch, 10)          // also the digits of other languages
+            val bits = if (n >= 0) SEG[n] else if (ch == '-') SEG[10] else 0
             val l = xx; val r = xx + dw; val m = top + dh / 2; val y1 = top + dh
             seg(l + t, top, r - t, top + t, bits and 1 != 0)                    // a
             seg(r - t, top + t, r, m - t / 2, bits and 2 != 0)                  // b
@@ -722,7 +723,7 @@ class VhsTop(view: View) : TopPainter(view) {
         if (logo != null) {
             val (lw, lh) = Logos.fit(logo, pw, panel.height() * 0.52f)
             logoBox.set(panel.centerX() - lw / 2, panel.top + panel.height() * 0.38f - lh / 2, panel.centerX() + lw / 2, panel.top + panel.height() * 0.38f + lh / 2)
-            Logos.draw(c, logo, logoBox)
+            Logos.draw(c, logo, logoBox, edges = Logos.edgeOn(logo, color, h * 0.0025f))
         } else {
             big.textSize = h * 0.068f
             big.color = ink

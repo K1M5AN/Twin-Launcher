@@ -36,10 +36,8 @@ class AppEntry(val label: String, val pkg: String, val cls: String,
 
     companion object {
         const val SHORTCUT = "shortcut:"
-        private val PC_APPS = listOf("winlator", "mobox", "gamehub", "gamenative", "exagear", "boxedwine", "micewine",
-            "box64droid", "cassia", "gamefusion", "winemu")
-        /** Apps that run Windows games (Winlator and its forks …). */
-        fun isPcPackage(pkg: String) = pkg.lowercase().let { p -> PC_APPS.any { it in p } }
+        /** Apps that run Windows games (Winlator and its forks, GameHub …, see [PcApps]). */
+        fun isPcPackage(pkg: String) = PcApps.runs(LauncherState.appContext, pkg)
     }
 }
 
@@ -65,6 +63,8 @@ class FolderItem(val sys: GameSystem, val games: List<GameItem>) : Item() {
     override val key = "folder:" + sys.id
     override val title = sys.name
     val count get() = games.size
+    /** Has game files an emulator plays (app games and Windows shortcuts open by themselves). */
+    val needsEmu get() = games.any { !it.game.isApp }
 }
 
 /** A filter for the grid: All games, Favorites, or "•••" (all apps). */
@@ -207,8 +207,10 @@ object LauncherState {
     /** Every game's path, hidden ones and Android / Windows games too (even if their app is gone for now). */
     fun allGamePaths(): List<String> = games.map { it.path } + gameApps.map { Game.APP_PREFIX + it }
     private var changeSeq = 0
+    /** A folder was added, changed or removed (or you pressed Rescan) while a scan was running: once more after it. */
+    private var scanAgain = false
     private var autoChecked = false
-    private var savedSig = 0                      // the game list last written to the database (scan thread only)
+    private var savedSig: Int? = null             // the game list last written to the database (scan thread only)
     private val RESCAN_MAX_AGE = 10 * 60_000L     // safety net: Android doesn't report every change
     private fun romsChanged() {
         changeSeq++
@@ -494,6 +496,9 @@ object LauncherState {
     fun init(ctx: Context, restored: Boolean = false) {
         if (::appCtx.isInitialized) return
         appCtx = ctx.applicationContext
+        // Some emulators only accept file:// links. Android blocks those by default; allow them. (Here, not in a screen:
+        // started again behind a game, Twin can have only its bottom screen.)
+        android.os.StrictMode.setVmPolicy(android.os.StrictMode.VmPolicy.Builder().build())
         prefs = appCtx.getSharedPreferences("twin", Context.MODE_PRIVATE)
         boot = bootCount(appCtx)
         val sameBoot = boot >= 0 && prefs.getInt("scr.boot", -1) == boot &&
@@ -502,17 +507,24 @@ object LauncherState {
             topBusy = prefs.getBoolean("scr.topBusy", false)
             bottomBusy = prefs.getBoolean("scr.bottomBusy", false)
             bottomTakenByGame = bottomBusy && prefs.getBoolean("scr.bottomByGame", false)
+            Rest.restore(prefs)
         }
+        Rest.init(prefs)            // a black bottom screen of its own while a Windows game plays
         Db.init(appCtx)             // favorites, play time and picture framing live in the database
         listenForHome(appCtx)
         watchShortcuts()
+        watchCards()
         SysStatus.start(appCtx)     // battery, Wi-Fi, Bluetooth, airplane mode for the status strip
         Framing.init(appCtx, prefs) // how each game's picture sits in the top screen's frame
         Wallpapers.init(prefs)      // your own wallpaper for the bottom screen
         NowPlaying.init(prefs)      // the bottom screen while a game plays up there
         PlayTime.init(appCtx)
         moveListsToDb()
-        val lists = Db.loadAllLists()       // one look in the database for all of them
+        // One look in the database for all of them. It can't be read (the phone is full …)? Then Twin starts without them,
+        // and nothing is written to it this time: they're all there again at the next start.
+        val lists = try { Db.loadAllLists() } catch (_: Throwable) {
+            try { Db.loadAllLists() } catch (_: Throwable) { Db.hold = true; emptyMap() }
+        }
         fun list(k: String) = lists[k].orEmpty()
         NowPlaying.ownFromDb(lists["np.own"])     // games with their own Now playing screen
         fun oldList(k: String) = (prefs.getString(k, "") ?: "").split(SEP).filter { it.isNotEmpty() }
@@ -544,16 +556,10 @@ object LauncherState {
         grouped.addAll(list("groups"))
         gameApps.addAll(list("gameApps"))
         seenShortcuts.addAll(list("seenShortcuts"))
-        dockReady = Db.hasList("dock")
+        dockReady = Db.hold || Db.hasList("dock")
         dock.addAll(list("dock"))
         lastGameTab = prefs.getString("tab", null)
-        topStyle = prefs.getString("topStyle", null)?.let { s -> TopStyle.entries.firstOrNull { it.name == s } }
-            ?: if (prefs.getBoolean("topShowcase", true)) TopStyle.SHOWCASE else TopStyle.CARD   // older on/off setting
-        theme = prefs.getString("theme", null)?.let { s -> Theme.entries.firstOrNull { it.name == s } }
-            // Older light / dark switch (it only changed Card): Card in dark stays dark
-            ?: if (topStyle == TopStyle.CARD && prefs.getBoolean("dark", false)) Theme.DARK else Theme.OWN
-        accentIndex = prefs.getInt("accent", 0)
-        soundOn = prefs.getBoolean("sound", true)
+        loadLook()
         appsUseFreeScreen = prefs.getBoolean("freeScreen", true)
         // Game grid: older versions had an on/off "pagedGrid" (on = Pages, off = Scroll)
         gridStyle = prefs.getString("gridStyle", null)?.let { s -> GridStyle.entries.firstOrNull { it.name == s } }
@@ -577,7 +583,46 @@ object LauncherState {
         hasFileAccess = Library.hasAccess()
         Sgdb.init(appCtx)
         Ra.init(appCtx)             // RetroAchievements (nothing shows or is asked for until you sign in)
+        if (topBusy) GameMode.covered()     // started again behind a game: small from the start
     }
+
+    /** [init] was called. */
+    val ready get() = ::appCtx.isInitialized
+
+    private fun loadLook() {
+        topStyle = prefs.getString("topStyle", null)?.let { s -> TopStyle.entries.firstOrNull { it.name == s } }
+            ?: if (prefs.getBoolean("topShowcase", true)) TopStyle.SHOWCASE else TopStyle.CARD   // older on/off setting
+        theme = prefs.getString("theme", null)?.let { s -> Theme.entries.firstOrNull { it.name == s } }
+            // Older light / dark switch (it only changed Card): Card in dark stays dark
+            ?: if (topStyle == TopStyle.CARD && prefs.getBoolean("dark", false)) Theme.DARK else Theme.OWN
+        accentIndex = prefs.getInt("accent", 0)
+        soundOn = prefs.getBoolean("sound", true)
+    }
+
+    /** Android started Twin only for its keyboard: just your theme, color and sounds (all the rest waits for [init]). */
+    fun lookOnly(ctx: Context) {
+        if (ready) return
+        prefs = ctx.applicationContext.getSharedPreferences("twin", Context.MODE_PRIVATE)
+        loadLook()
+    }
+
+    /**
+     * An SD card is there (again), a while after Twin started or while it runs: Android says nothing about the files on it, so
+     * its games and pictures are looked for again.
+     */
+    private fun watchCards() {
+        try {
+            appCtx.getSystemService(android.os.storage.StorageManager::class.java)?.registerStorageVolumeCallback(appCtx.mainExecutor,
+                object : android.os.storage.StorageManager.StorageVolumeCallback() {
+                    override fun onStateChanged(volume: android.os.storage.StorageVolume) {
+                        if (volume.state != android.os.Environment.MEDIA_MOUNTED) return
+                        main.removeCallbacks(cardBack)
+                        main.postDelayed(cardBack, 2000)
+                    }
+                })
+        } catch (_: Exception) { }
+    }
+    private val cardBack = Runnable { RomWatcher.forget(); Art.cardBack(); romsChanged() }
 
     /**
      * Favorites are kept in the database, in the order you arranged them. Older versions kept them in
@@ -630,6 +675,7 @@ object LauncherState {
     fun play(ctx: Context, item: Item) {
         if (item is FolderItem) { openFolder(item.sys.id); Sounds.ok(); return }   // A on a folder opens it
         if (launching != null) return          // already starting something
+        if (stillPlaying(ctx, item)) return
         lastTopLaunch = android.os.SystemClock.uptimeMillis()
         if (PreviewView.shown == null) {
             // No Play button on screen (the top screen shows the grid): open right away.
@@ -648,6 +694,25 @@ object LauncherState {
         // Safety net: never leave the spinner running if we don't come back through onResume.
         main.removeCallbacks(endLaunchRun)
         main.postDelayed(endLaunchRun, LAUNCH_DELAY + 4000)
+    }
+
+    private var askedAt = 0L
+
+    /**
+     * [item] is the game that's running on the top screen right now (the controller can be with your games down here, and A
+     * is easily pressed): starting it again would close it, so that takes a second press.
+     */
+    private fun stillPlaying(ctx: Context, item: Item): Boolean {
+        val g = (item as? GameItem)?.game ?: return false
+        if (!topBusy) return false
+        // (Twin was stopped and started again behind it: only its play time still knows the game)
+        if (NowPlaying.game?.key != g.key && (lastTopLaunch != 0L || PlayTime.runningMs(g.key) == null)) return false
+        if (g.isApp && g.system != Game.PC) return false          // (an Android game just comes to the front)
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - askedAt < 5000L) { askedAt = 0L; return false }
+        askedAt = now
+        Notes.show(ctx, "“${item.title}” is already running on the top screen. Press again to start it over.", long = true)
+        return true
     }
 
     /** The game has opened (or failed): stop the Play button animation. */
@@ -677,10 +742,13 @@ object LauncherState {
 
     /** Our bottom screen became visible again (the app there closed, or Home was pressed down there). */
     fun onBottomShown() {
+        Rest.woke()
         if (!bottomBusy) return
         bottomBusy = false
         bottomTakenByGame = false
         saveScreens()
+        NowPlaying.activity()       // (you just used it: your games stay a while before Now playing covers them)
+        Rest.bottomFree()
         if (zone == Zone.SCREEN) zone = Zone.GRID
         main.removeCallbacks(applyBottomRun)
         main.postDelayed(applyBottomRun, 150)
@@ -691,12 +759,14 @@ object LauncherState {
         val pm = ctx.getSystemService(android.os.PowerManager::class.java)
         if (pm != null && !pm.isInteractive) return
         if (Launch.secondaryDisplay(ctx) == null) return
+        if (Rest.on) { Art.screenCovered(); return }        // only Twin's own black screen is over it
         val now = android.os.SystemClock.uptimeMillis()
         bottomBusy = true
         // Covered within a few seconds of starting a game → the game put something there (we take it back later).
         // Covered any other time → you put an app there on purpose (we leave it alone).
         bottomTakenByGame = now - lastTopLaunch < 10_000 && now - lastBottomOpen > 3_000
         saveScreens()
+        Rest.bottomTaken()          // (next to a Windows game: that stays the app in front)
         if (zone != Zone.GRID) zone = Zone.GRID
         Art.screenCovered()         // (a game on the bottom screen, or its second screen there)
         // Wait a moment: quick hand-overs (our own screens swapping) shouldn't flash the layout.
@@ -715,16 +785,22 @@ object LauncherState {
     /** Setting: when the top screen is in use, a new app opens on the bottom screen instead of replacing it. */
     var appsUseFreeScreen = true; private set
 
-    fun onTopShown() { topBusy = false; saveScreens(); NowPlaying.ended() }
+    fun onTopShown() {
+        topBusy = false
+        saveScreens()
+        NowPlaying.ended()
+        Rest.topShown()
+        GameMode.uncovered()
+    }
 
     fun onTopHidden(ctx: Context) {
         val pm = ctx.getSystemService(android.os.PowerManager::class.java)
         if (pm != null && !pm.isInteractive) return    // screen off doesn't count
         topBusy = true
+        Rest.topHidden()
         saveScreens()
         NowPlaying.topCovered()
-        Art.screenCovered()         // a game just started: Twin's pictures go (see Art.clearForGame)
-        Ra.dropPictures()           // (achievement badges too)
+        GameMode.covered()          // Twin gets small: the game has the memory
     }
 
     fun toggleFreeScreen() {
@@ -742,7 +818,7 @@ object LauncherState {
     private val homeCheck = Runnable {
         // Home went to the top screen (we got it up there): nothing to fix down here.
         if (android.os.SystemClock.uptimeMillis() - lastTopHome < 1500) return@Runnable
-        if (BottomActivity.shownOnDisplay != -1) return@Runnable   // our bottom screen is showing: fine
+        if (BottomActivity.shownOnDisplay != -1 || Rest.on) return@Runnable   // our bottom screen is showing: fine
         val a = MainActivity.current ?: return@Runnable
         if (a.isFinishing || a.isDestroyed || Launch.secondaryDisplay(a) == null) return@Runnable
         // Home on the bottom screen opened AYN's own screen there. Put ours back on top of it.
@@ -783,7 +859,7 @@ object LauncherState {
     /** If the bottom screen still isn't ours in a moment (the system said no), show the grid up top instead. */
     fun checkBottomSoon(a: android.app.Activity) {
         main.postDelayed({
-            if (a.isFinishing || a.isDestroyed || bottomBusy) return@postDelayed
+            if (a.isFinishing || a.isDestroyed || bottomBusy || Rest.on) return@postDelayed
             if (BottomActivity.shownOnDisplay != -1 || Launch.secondaryDisplay(a) == null) return@postDelayed
             val pm = a.getSystemService(android.os.PowerManager::class.java)
             if (pm != null && !pm.isInteractive) return@postDelayed
@@ -798,10 +874,10 @@ object LauncherState {
      * Which screens have a game or app on them, saved as it changes: if Android stops Twin while you play, Twin starts
      * again with it (see [init]). Read only then, and only in the same start of the Thor ([boot], and the time since it).
      */
-    private fun saveScreens() {
+    internal fun saveScreens() {
         if (!::prefs.isInitialized) return
         prefs.edit().putBoolean("scr.topBusy", topBusy).putBoolean("scr.bottomBusy", bottomBusy)
-            .putBoolean("scr.bottomByGame", bottomTakenByGame)
+            .putBoolean("scr.bottomByGame", bottomTakenByGame).also { Rest.save(it) }
             .putInt("scr.boot", boot).putLong("scr.at", android.os.SystemClock.elapsedRealtime()).apply()
     }
 
@@ -897,6 +973,21 @@ object LauncherState {
     val canUseShortcuts: Boolean
         get() = try { launcherApps?.hasShortcutHostPermission() == true } catch (_: Throwable) { false }
 
+    /** Whether Twin was allowed to when it read the apps the last time (null: not read yet). */
+    @Volatile private var shortcutsRead: Boolean? = null
+
+    /**
+     * Twin is on a screen again: did it become your home app meanwhile, or isn't it any more? Then the Windows games
+     * pinned to it come back (or go). A moment later, as Android needs one after you chose it.
+     */
+    fun checkShortcuts() {
+        main.removeCallbacks(shortcutCheck)
+        main.postDelayed(shortcutCheck, 800)
+    }
+    private val shortcutCheck = Runnable {
+        worker.execute { if (shortcutsRead.let { it != null && it != canUseShortcuts }) main.post { reloadApps() } }
+    }
+
     /** How many pinned shortcuts Twin has (Winlator games …). */
     val shortcutCount: Int get() = allApps.count { it.shortcut != null }
 
@@ -906,7 +997,9 @@ object LauncherState {
      */
     private fun loadShortcuts(): List<AppEntry> {
         val la = launcherApps ?: return emptyList()
-        if (!canUseShortcuts) return emptyList()
+        val can = canUseShortcuts
+        shortcutsRead = can
+        if (!can) return emptyList()
         val q = android.content.pm.LauncherApps.ShortcutQuery()
             .setQueryFlags(android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
         val found = try { la.getShortcuts(q, android.os.Process.myUserHandle()) } catch (_: Throwable) { null } ?: return emptyList()
@@ -964,6 +1057,13 @@ object LauncherState {
         return if (via != null) "Windows game · $via" else "Windows game"
     }
 
+    /** The same line for a folder with only app games: "Windows games · Winlator" or "Android games". */
+    fun appGamesText(f: FolderItem): String {
+        if (f.sys.id != Game.PC) return "Android games"
+        val one = f.games.mapTo(HashSet()) { appGameText(it.game) }.singleOrNull() ?: return "Windows games"
+        return one.replaceFirst("game", "games")
+    }
+
     /** The shortcut behind an app game or an app tile, or null for a normal app. */
     fun isShortcut(app: AppEntry) = app.shortcut != null
 
@@ -1004,7 +1104,8 @@ object LauncherState {
      * screen, every 10 minutes) stay quiet and only redraw if the games really changed.
      */
     fun rescan(manual: Boolean = false) {
-        if (scanning) return
+        if (scanning) { if (manual) scanAgain = true; return }
+        scanAgain = false
         refreshAccess()
         if (!manual && scanFresh && !romsDirty && System.currentTimeMillis() - lastScan < RESCAN_MAX_AGE) return   // nothing changed
         scanning = true
@@ -1065,17 +1166,18 @@ object LauncherState {
                 if (changed || manual || tabs.isEmpty()) rebuildTabs()
                 // Optional: find covers for new games automatically.
                 // (only when the games changed, you asked for a rescan, or it hasn't run yet this time)
-                if (Sgdb.autoScrape && Sgdb.hasKey && !Sgdb.Auto.running && (changed || manual || !autoChecked)) {
+                if (Sgdb.autoScrape && Sgdb.hasKey && !Sgdb.Auto.running && Art.folderReady && (changed || manual || !autoChecked)) {
                     autoChecked = true
                     Sgdb.Auto.start(games)
                 }
                 // Files changed while this scan was running: look once more (or when you're back at the home screen).
-                if (seq != changeSeq && !notReady) {
+                if (scanAgain) rescan(true)
+                else if (seq != changeSeq && !notReady) {
                     if (homeVisible) { romsDirty = false; rescan() } else romsDirty = true
                 }
             }
           } catch (_: Throwable) {
-            main.post { scanning = false }      // never leave "scanning" stuck on: later scans would be skipped
+            main.post { scanning = false; if (scanAgain) rescan(true) }      // never leave "scanning" stuck on: later scans would be skipped
           }
         }
     }
@@ -1252,8 +1354,11 @@ object LauncherState {
 
     // ---------------------------------------------------------------- tabs
 
+    /** After a start: false until the games from your folders are in too (apps come first). Until then what was saved counts. */
+    private var placesBack = false
+
     private fun rebuildTabs() {
-        val keepTab = tabs.getOrNull(tabIndex)?.id ?: lastGameTab
+        val keepTab = (if (!placesBack && tab?.isApps != true && openFolder == null) lastGameTab else null) ?: tabs.getOrNull(tabIndex)?.id ?: lastGameTab
         val oldKeys = (tabs + folderTabs.values).associate { t -> t.id to t.items.getOrNull(selectedByTab[t.id] ?: 0)?.key }
         val byKey = HashMap<String, Item>()
         // Every app stays reachable from the dock and Favorites; ••• shows the ones you didn't hide.
@@ -1307,8 +1412,10 @@ object LauncherState {
 
         val newSel = HashMap<String, Int>()
         for (t in list + folderTabs.values) {
-            val k = oldKeys[t.id] ?: pendingSel["sel_" + t.id] ?: prefs.getString("sel_" + t.id, null)   // after a restart: the game you were on
-            val idx = if (k != null) t.items.indexOfFirst { it.key == k } else -1
+            fun at(k: String?) = if (k != null) t.items.indexOfFirst { it.key == k } else -1
+            val saved = pendingSel["sel_" + t.id] ?: prefs.getString("sel_" + t.id, null)   // after a restart: the game you were on
+            var idx = at(if (placesBack) oldKeys[t.id] ?: saved else saved)
+            if (idx < 0 && !placesBack) idx = at(oldKeys[t.id])
             newSel[t.id] = if (idx >= 0) idx else (selectedByTab[t.id] ?: 0).coerceIn(0, max(0, t.items.size - 1))
         }
         selectedByTab.clear()
@@ -1316,6 +1423,7 @@ object LauncherState {
         tabs = list
         val i = list.indexOfFirst { it.id == keepTab }
         tabIndex = if (i >= 0) i else 0
+        if (romGames.isNotEmpty() || lastScan > 0L) placesBack = true
         notifyItems()
     }
 
@@ -1349,14 +1457,19 @@ object LauncherState {
 
     fun isGrouped(systemId: String) = systemId in grouped
 
-    /** Put all games of a system in one folder tile on "All games" (or take them out again). */
-    fun setGrouped(systemId: String, on: Boolean) {
+    /** Put all games of a system in one folder tile on "All games" (or take them out again; [game]: the one you're at). */
+    fun setGrouped(systemId: String, on: Boolean, game: Game? = null) {
         if (on == (systemId in grouped)) return
+        val atFolder = openFolder == systemId || selectedItem()?.key == "folder:$systemId"
         if (on) grouped.add(systemId) else grouped.remove(systemId)
         saveList("groups", grouped)
         if (!on && openFolder == systemId) openFolder = null
         rebuildTabs()
         if (on && openFolder == null) selectInAll("folder:$systemId")   // the new folder is selected
+        if (!on && atFolder) {          // the folder is gone: its game (or its first one) is
+            val key = game?.key ?: tabs.firstOrNull { it.id == Tab.ALL }?.items?.firstOrNull { (it as? GameItem)?.game?.system == systemId }?.key
+            if (key != null) selectInAll(key)
+        }
     }
 
     private fun selectInAll(key: String) {
@@ -1523,7 +1636,8 @@ object LauncherState {
             Tab.FAVS -> { merge(favorites); unsaved += "favs" }
             Tab.APPS -> { merge(appOrder); unsaved += "appOrder" }
             else -> if (t.isFolder) {
-                // Inside a system folder: your own order, like on "All games"
+                // Inside a system folder: your own order, like on "All games" (the rest starts from what you see now)
+                if (sortMode != SORT_CUSTOM && customOrder.isEmpty()) tabs.firstOrNull { it.id == Tab.ALL }?.items?.mapTo(customOrder) { it.key }
                 merge(customOrder)
                 unsaved += "order"
                 if (sortMode != SORT_CUSTOM) {
@@ -1555,6 +1669,7 @@ object LauncherState {
     fun startMoving() {
         if (FreeGrid.on && FreeGrid.active()) { FreeGrid.startEditing(carry = true); return }   // Free style: Edit, carrying the tile
         if (!canMove() || visible.isEmpty()) return
+        if (FreeGrid.flowStartMove()) return        // widgets or bigger tiles in the list: carried like in Edit
         moving = true
         notifyStyle()
         notifySelection()
@@ -1575,6 +1690,8 @@ object LauncherState {
         val from = selected
         var to = from + dy + dx * rows
         if (dy != 0 && !gridList && (from % rows + dy) !in 0 until rows) return false
+        // In the first / last column there's nothing further that way (it doesn't jump to the first / last place)
+        if (!gridList && (dx < 0 && from < rows || dx > 0 && from / rows == (n - 1) / rows)) return false
         to = to.coerceIn(0, n - 1)
         if (to == from) return false
         moveItem(from, to, save = false)
@@ -1639,8 +1756,10 @@ object LauncherState {
         if (gameApps.remove(key)) { saveList("gameApps", gameApps); rebuildTabs() }
     }
 
-    /** Play Store games (category "Game") that aren't in the game list yet. */
-    fun detectedGameApps(): List<AppEntry> = allApps.filter { it.isGame && it.shortcut == null && it.key !in gameApps }
+    /** Play Store games (category "Game") that aren't in the game list yet. Not emulators: many call themselves a game. */
+    fun detectedGameApps(): List<AppEntry> = allApps.filter {
+        it.isGame && it.shortcut == null && it.key !in gameApps && it.pkg !in Systems.emuPkgs && !PcApps.named(it.pkg, it.label)
+    }
 
     fun addDetectedGameApps(): Int {
         val found = detectedGameApps()

@@ -599,7 +599,11 @@ object Db {
         }
     }
 
+    /** The database couldn't be read at start: nothing is written, so what's in it isn't replaced by nothing. */
+    @Volatile var hold = false
+
     private fun background(block: () -> Unit) {
+        if (hold) return
         writer.execute { try { block() } catch (_: Throwable) { } }
     }
 }

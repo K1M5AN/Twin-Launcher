@@ -28,6 +28,37 @@ object Logos {
         return bmp.width * s to bmp.height * s
     }
 
+    /** How much of a logo is nearly white, and how much nearly black (0 … 1; what's see-through doesn't count). */
+    private val tones = java.util.WeakHashMap<Bitmap, FloatArray>()
+    private fun tone(bmp: Bitmap): FloatArray = tones.getOrPut(bmp) {
+        val n = 32
+        val px = IntArray(n * n)
+        try { Bitmap.createScaledBitmap(bmp, n, n, true).getPixels(px, 0, n, 0, 0, n, n) } catch (_: Exception) { }
+        var all = 0f; var white = 0f; var black = 0f
+        for (v in px) {
+            val a = (v ushr 24) / 255f
+            if (a < 0.1f) continue
+            all += a
+            val l = light(v)
+            if (l > 0.8f) white += a else if (l < 0.25f) black += a
+        }
+        if (all <= 0f) floatArrayOf(0f, 0f) else floatArrayOf(white / all, black / all)
+    }
+    /** A white logo (many are): it can't be read on something white. */
+    fun pale(bmp: Bitmap) = tone(bmp)[0] > 0.4f
+    /** A black one: it can't be read on something dark. */
+    fun dark(bmp: Bitmap) = tone(bmp)[1] > 0.7f
+    /** How light [color] looks, 0 (black) … 1 (white). */
+    fun light(color: Int): Float =
+        ((color shr 16 and 0xFF) * 0.299f + (color shr 8 and 0xFF) * 0.587f + (color and 0xFF) * 0.114f) / 255f
+
+    /** For [draw]: a thin line ([width] px) round a white logo on a light [color], or a black one on a dark one. Else nothing. */
+    fun edgeOn(bmp: Bitmap, color: Int, width: Float): List<Pair<Int, Float>> = when {
+        light(color) > 0.6f -> if (pale(bmp)) listOf(0xFF101014.toInt() to width) else emptyList()
+        light(color) < 0.4f -> if (dark(bmp)) listOf(0xFFF2F3F6.toInt() to width) else emptyList()
+        else -> emptyList()
+    }
+
     private val img = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val shape = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val filters = HashMap<Int, ColorFilter>()

@@ -47,7 +47,9 @@ object KeyboardPanel {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val flashRun = Runnable { flashAt = null; flashEdit = -1; redraw() }
     /** A text box let go of the keyboard: it goes, unless another one takes it right away (no flicker). */
-    private val closeRun = Runnable { if (mode == Mode.TEXT) close() }
+    private val closeRun = Runnable { if (mode == Mode.TEXT) closeItself() }
+    private var closedAt = 0L
+    private fun closeItself() { if (visible) closedAt = android.os.SystemClock.uptimeMillis(); close() }
 
     private var overlay: KeyboardView? = null
     private var overlayWm: WindowManager? = null
@@ -65,11 +67,52 @@ object KeyboardPanel {
         if (visible && mode == Mode.TEXT) hide()       // opens in the new place next time
     }
 
+    // ---------------------------------------------------------------- setting: on / off
+
+    private const val PREF_ON = "kbOn"
+    /** Turned off, but Android still has it as the main keyboard: it hands over the next time a text box asks. */
+    private const val PREF_LEAVING = "kbLeaving"
+
+    /**
+     * Settings → Home & system → Keyboard → Twin keyboard (on unless you turned it off). Off: no keyboard button in the
+     * dock, and text boxes get your other keyboard.
+     */
+    fun isOn(ctx: Context): Boolean = try { prefs(ctx).getBoolean(PREF_ON, true) } catch (_: Throwable) { true }
+
+    /**
+     * Turns Twin keyboard on or off. Off: it closes, and if it's your main keyboard the one you had before takes over.
+     * (On again: only you can make it the main keyboard, in Android's own list, see [TwinKeyboard.choose].)
+     */
+    fun setOn(ctx: Context, on: Boolean) {
+        if (on == isOn(ctx)) return
+        val leaving = !on && TwinKeyboard.isMain(ctx)
+        prefs(ctx).edit().putBoolean(PREF_ON, on).putBoolean(PREF_LEAVING, leaving).apply()
+        if (!on) {
+            hide()
+            if (leaving) TwinKeyboard.current?.stepAside()
+        }
+        TwinKeyboard.forgetStatus()
+        LauncherState.refreshUi()       // the dock's button comes or goes
+    }
+
+    /** Another keyboard has taken over from Twin's (it was turned off). */
+    fun left(ctx: Context) = prefs(ctx).edit().putBoolean(PREF_LEAVING, false).apply()
+
+    /** Android starts Twin keyboard. Turned off, and it had handed over: you chose it in Android's list, so it's on again. */
+    fun started(ctx: Context) {
+        if (isOn(ctx) || prefs(ctx).getBoolean(PREF_LEAVING, false)) return
+        prefs(ctx).edit().putBoolean(PREF_ON, true).apply()
+        TwinKeyboard.forgetStatus()
+        if (LauncherState.ready) LauncherState.refreshUi()
+    }
+
     // ---------------------------------------------------------------- opening and closing
 
     /** The dock's keyboard button: open it for the game on screen, or close it. */
     fun dockButton(ctx: Context) {
         if (visible) { hide(); return }
+        // (The finger going down on the button already closed it: the text box on the other screen let go of it)
+        if (android.os.SystemClock.uptimeMillis() - closedAt < 500L) return
         val s = TwinKeyboard.status(ctx, fresh = true)
         if (!s.ready) {
             LauncherState.setOptions(true)
@@ -124,7 +167,7 @@ object KeyboardPanel {
 
     /** Android let go of Twin keyboard (it may come straight back, e.g. the other screen took the controller). */
     fun serviceGone() {
-        if (mode == Mode.TEXT && visible) close()
+        if (mode == Mode.TEXT && visible) closeItself()
     }
 
     /** Another app or text box has the keyboard now: the line on top says where the keys go. */
@@ -166,9 +209,11 @@ object KeyboardPanel {
 
     /** True if it's on the bottom screen now. Needs the bottom screen and "Display over other apps". */
     private fun showOverlay(ctx: Context): Boolean {
-        if (overlay != null) return true
         val app = ctx.applicationContext
-        val d = Launch.secondaryDisplay(app) ?: return false
+        val d = Launch.secondaryDisplay(app)
+        // (Still on a bottom screen that was turned off meanwhile: not there any more)
+        overlay?.let { if (d != null && it.display?.displayId == d.displayId) return true else removeOverlay() }
+        if (d == null) return false
         if (!TwinKeyboard.overlayAllowed(app)) return false
         return try {
             val wctx = app.createDisplayContext(d).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
@@ -311,10 +356,11 @@ object KeyboardPanel {
 
     /** A button while Twin keyboard is the keyboard: true if the keyboard used it. */
     fun padKey(keyCode: Int, repeat: Int): Boolean {
-        if (!visible) return false
+        // (Held down after it closed the keyboard: the app gets nothing of that press, neither down nor up)
+        if (!visible) { if (repeat == 0) held.remove(keyCode); return keyCode in held }
         when (val r = state.pad(keyCode, repeat == 0)) {
             KbState.Pad.NotOurs -> return false
-            KbState.Pad.Hide -> { held.add(keyCode); hide(); return true }
+            KbState.Pad.Hide -> { if (repeat == 0) held.add(keyCode); hide(); return true }
             KbState.Pad.Used -> {
                 if (keyCode in DPAD && repeat == 0) Sounds.move()
             }
@@ -323,7 +369,7 @@ object KeyboardPanel {
                 deliver(r.out)
             }
         }
-        held.add(keyCode)
+        if (repeat == 0) held.add(keyCode)      // (already held when the keyboard opened: the app gets its release)
         changed()
         return true
     }

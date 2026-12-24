@@ -64,6 +64,9 @@ object NpPictures {
         }
     }
 
+    /** Only these stay in memory (what Now playing shows, see [GameMode]). Main thread. */
+    fun keepOnly(names: Set<String>) { for (k in cache.snapshot().keys) if (k !in names) cache.remove(k) }
+
     /** The file can't be read (deleted, or the layout came from another device): the game's own background shows instead. */
     fun isGone(name: String) = name in gone
 
@@ -102,8 +105,8 @@ object NpPictures {
         // Written next to it first, then swapped in: a half-written file is never read
         val tmp = File(d, "$name.tmp")
         // Compress pictures (Settings → Box art) off: the file exactly as it came
-        if (Art.compress) tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }
-        else tmp.writeBytes(bytes)
+        if (!Art.compress) tmp.writeBytes(bytes)
+        else if (!tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }) throw Exception()   // (the phone is full)
         val dest = File(d, name)
         if (!tmp.renameTo(dest)) { dest.delete(); if (!tmp.renameTo(dest)) throw Exception() }
         return name to bmp

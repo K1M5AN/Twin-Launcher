@@ -1762,12 +1762,12 @@ class ClockFace {
         val lit = 0xFF263018.toInt()
         val ghost = 0xFFA4B18D.toInt()
         val glass = 0xFFB7C49E.toInt()
-        // The digits: "h:mm" in 4 places (wide / square), or hour over minutes (tall)
+        // The digits: "h:mm" in 4 places (wide / square), or hour over minutes (tall). Also from a phone language with its own digits.
         val digs = IntArray(4) { -1 }
         val hh = m.hh.filter { it.isDigit() }
         val mm = m.mm.filter { it.isDigit() }
-        if (hh.length >= 2) { digs[0] = hh[hh.length - 2] - '0'; digs[1] = hh[hh.length - 1] - '0' } else if (hh.length == 1) digs[1] = hh[0] - '0'
-        if (mm.length >= 2) { digs[2] = mm[0] - '0'; digs[3] = mm[1] - '0' }
+        if (hh.length >= 2) { digs[0] = Character.digit(hh[hh.length - 2], 10); digs[1] = Character.digit(hh[hh.length - 1], 10) } else if (hh.length == 1) digs[1] = Character.digit(hh[0], 10)
+        if (mm.length >= 2) { digs[2] = Character.digit(mm[0], 10); digs[3] = Character.digit(mm[1], 10) }
         val twoRows = shape == TALL
         val dateCap = rf2.height() * if (twoRows) 0.035f else 0.085f
         val area = RectF(rf2.left + rf2.width() * 0.08f, rf2.top + rf2.height() * 0.1f, rf2.right - rf2.width() * 0.08f,
@@ -1970,7 +1970,7 @@ class ClockFace {
                     x += pitch
                     continue
                 }
-                val d = DOTS.getOrNull(ch - '0')
+                val d = DOTS.getOrNull(Character.digit(ch, 10))
                 for (row in 0 until 7) for (col in 0 until 5) {
                     val on = d != null && (d[row] shr (4 - col)) and 1 == 1
                     ledDot(x + pitch * (col + 0.5f), y0 + pitch * (row + 0.5f), rad, on, bg, red, off)

@@ -476,7 +476,13 @@ class TerminalTop(view: View) : TopPainter(view) {
                 val emu = emulator(item)
                 out.add(Row("TYPE", "<DIR>", g))
                 out.add(Row("FILES", item.count.toString(), g))
-                out.add(Row("EMULATOR", if (emu.isNullOrEmpty()) "NONE" else emu.uppercase(), if (emu.isNullOrEmpty()) Term.AMBER else g))
+                // (a folder with only app games needs no emulator: the same word as on one of its games)
+                val app = if (item.needsEmu) null else item.games.firstOrNull()?.game?.appKind
+                out.add(when {
+                    app != null -> Row("EMULATOR", app.uppercase(), g)
+                    emu.isNullOrEmpty() -> Row("EMULATOR", "NONE", Term.AMBER)
+                    else -> Row("EMULATOR", emu.uppercase(), g)
+                })
             }
             is AppItem -> {
                 out.add(Row("TYPE", "APP", g))

@@ -226,7 +226,9 @@ class PaperTop(view: View) : TopPainter(view) {
             logoBox.set(x0 + pad * 0.5f + edge, bottom - lh, x0 + pad * 0.5f + edge + lw, bottom)
             c.save()
             c.rotate(-2f, logoBox.centerX(), logoBox.centerY())
-            Logos.draw(c, logo, logoBox, (255 * a).toInt(), edges = listOf(Paper.CARD to edge),
+            // (a white logo on the white card: cut out of dark paper instead, and a black one at night out of light paper)
+            val lost = if (Paper.tone == Tone.LIGHT) Logos.pale(logo) else Logos.dark(logo)
+            Logos.draw(c, logo, logoBox, (255 * a).toInt(), edges = listOf((if (lost) Paper.PLUM else Paper.CARD) to edge),
                 shadow = Paper.shade(0x48), shadowW = edge, sx = h * 0.005f, sy = h * 0.011f)
             c.restore()
         } else {

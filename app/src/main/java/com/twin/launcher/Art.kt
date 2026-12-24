@@ -13,6 +13,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
+import kotlin.math.min
 
 /** The 4 pictures a game can have (like Cocoon). */
 enum class ArtKind(val label: String, val file: String, val saveMaxPx: Int, val showPx: Int) {
@@ -49,6 +50,16 @@ object Art {
             else -> 50
         }
         return mb * 1024 * 1024
+    }
+    /** What [cacheSizeFor] says for this device. */
+    private var full = 50 * 1024 * 1024
+    /** While a game or app is up there: room next to what the screens show (lists that ask for theirs each time they're drawn). */
+    private const val GAME_ROOM = 26 * 1024 * 1024
+
+    /** How much pictures may use now: all of it in Twin; while a game or app is up there ([GameMode]) what's shown ([shown] bytes) and a little room. */
+    private fun fit(shown: Int) {
+        val size = if (GameMode.on) min(full, shown + GAME_ROOM) else full
+        if (cache.maxSize() != size) cache.resize(size)
     }
     /** Grid tiles are never decoded bigger than this (a tile is shown at about 300 px): about a third less memory. */
     private const val TILE_PX = 340
@@ -87,7 +98,7 @@ object Art {
      * selected one), after the tiles on the screen. Nothing redraws for them; they're just there when you get there.
      */
     fun prefetch(games: List<Game>, asks: Set<Ask>) {
-        if (SystemClock.uptimeMillis() < quietUntil) return      // a game just started: not now
+        if (GameMode.on || SystemClock.uptimeMillis() < quietUntil) return      // a game is up there, or just started: not now
         val r = rank
         prefetching = true
         rank = PREFETCH_RANK
@@ -135,16 +146,41 @@ object Art {
     val keepers = LinkedHashSet<(ArrayList<String>) -> Unit>()
     /** Screens that keep pictures drawn let go of them (memory is short while Twin is hidden): they draw them again. */
     val dropKept = LinkedHashSet<() -> Unit>()
-    /** The same, but only screens that aren't on screen right now (a game was started, see [clearForGame]); each says if it is. */
+    /** The same, but only screens that aren't on screen right now (see [dropHidden]); each says if it is. */
     val dropIfHidden = LinkedHashSet<() -> Boolean>()
-    private val kept = ArrayList<String>()
 
-    /** Marks every picture a kept screen still shows as used (screen's thread, before a new one goes in). */
-    internal fun touchKept() {
-        kept.clear()
-        for (k in keepers) k(kept)
-        for (key in kept) if (key.startsWith(ICON)) AppIcons.touch(key.substring(ICON.length)) else cache.get(key)
-        kept.clear()
+    /** The keys of every picture the kept screens still show (app icons too, see [ICON]). */
+    internal fun shownKeys(): HashSet<String> {
+        val out = ArrayList<String>()
+        for (k in keepers) k(out)
+        return HashSet(out)
+    }
+
+    /**
+     * Marks every picture a kept screen still shows as used, and makes the memory for pictures fit (see [fit]; screen's
+     * thread, before a new one of [more] bytes goes in).
+     */
+    internal fun touchKept(more: Int = 0) {
+        var shown = more
+        for (key in shownKeys()) {
+            if (key.startsWith(ICON)) AppIcons.touch(key.substring(ICON.length))
+            else shown += cache.get(key)?.byteCount ?: 0
+        }
+        fit(shown)
+    }
+
+    /** Hidden screens let go of the pictures they keep drawn. True: one of them is on a screen. */
+    internal fun dropHidden(): Boolean {
+        var shown = false
+        for (d in dropIfHidden.toList()) if (d()) shown = true
+        return shown
+    }
+
+    /** Only these pictures stay in memory (their keys); the rest loads again when it's shown. */
+    internal fun keepOnly(keys: Set<String>) {
+        for (k in cache.snapshot().keys) if (k !in keys) cache.remove(k)
+        queue.values.removeAll { !it.byView }
+        touchKept()
     }
 
     /** The game a noted key ([noting]) is about (null: an app icon). */
@@ -172,13 +208,31 @@ object Art {
             if (am != null) {
                 val mi = android.app.ActivityManager.MemoryInfo()
                 am.getMemoryInfo(mi)
-                cache.resize(cacheSizeFor(mi.totalMem, am.isLowRamDevice))
+                full = cacheSizeFor(mi.totalMem, am.isLowRamDevice)
+                fit(0)
             }
         } catch (_: Throwable) { }
         thumbDir = File(app.cacheDir, "tiles")
-        pool.execute { tidyThumbs() }
+        pool.execute { GameMode.gentle(always = true) { tidyThumbs() } }
         val chosen = prefs?.getString("artDir", null)?.let { File(it) }
         dir = if (chosen != null && (chosen.isDirectory || chosen.mkdirs())) chosen else defaultDir
+        startedAt = SystemClock.elapsedRealtime()
+    }
+
+    private var startedAt = 0L
+    /** The folder you chose for your pictures isn't there (yet): an SD card can come up after Twin does. */
+    private val folderAway: Boolean get() = prefs?.getString("artDir", null)?.let { File(it) != dir } ?: false
+    /** False just after a start while [folderAway]: then nothing downloads all your pictures again to somewhere else. */
+    val folderReady: Boolean get() = !folderAway || SystemClock.elapsedRealtime() - startedAt > 60_000L
+
+    /** An SD card is there (again): your pictures folder on it is used from now on, and pictures that weren't found are looked for. */
+    fun cardBack() {
+        if (folderAway) {
+            val want = File(prefs?.getString("artDir", null) ?: return)
+            if (want.isDirectory) { forgetMarks(); dir = want }
+        }
+        clear()
+        notifyChanged()
     }
 
     // ---------------------------------------------------------------- where pictures are saved
@@ -214,25 +268,32 @@ object Art {
         val from = dir
         val to = newDir ?: defaultDir ?: return
         if (to == from) { done(0, true); return }
+        // Twin made the .nomedia in the folder it leaves: that goes too (it would hide your own pictures there from Gallery)
+        val oldMark = from?.takeIf { prefs?.getString("artNoMedia", null) == it.path }?.let { File(it, ".nomedia") }
         pool.execute {
             var moved = 0
+            var mark: File? = null
+            val put = ArrayList<Pair<File, File>>()      // (where each was, and where it is now)
             val ok = try {
                 to.mkdirs()
                 // Can we write here?
                 val test = File(to, ".twin-write-test")
                 test.writeText("ok")
                 test.delete()
-                if (newDir != null) File(to, ".nomedia").let { if (!it.exists()) it.createNewFile() }  // keep them out of Gallery
+                if (newDir != null) File(to, ".nomedia").let { if (it.createNewFile()) mark = it }     // keep them out of Gallery
                 for (f in ownFiles(from)) {
                     val target = File(to, f.name)
-                    if (!f.renameTo(target)) {                       // other drive (e.g. SD card): copy, then delete
-                        f.inputStream().use { i -> target.outputStream().use { o -> i.copyTo(o) } }
-                        f.delete()
-                    }
+                    put += f to target
+                    // Other drive (e.g. SD card): a copy; the one here is deleted once all of them are there (see below)
+                    if (!f.renameTo(target)) f.inputStream().use { i -> target.outputStream().use { o -> i.copyTo(o) } }
                     moved++
                 }
                 true
             } catch (_: Exception) {
+                // Full, or the card was taken out: everything stays where it was
+                for ((f, target) in put) try { if (f.isFile) target.delete() else target.renameTo(f) } catch (_: Exception) { }
+                File(to, ".twin-write-test").delete()
+                mark?.delete()
                 false
             }
             main.post {
@@ -240,13 +301,31 @@ object Art {
                     forgetMarks()
                     dir = to
                     forgetAllChoices()
-                    prefs?.edit()?.apply { if (newDir == null) remove("artDir") else putString("artDir", to.path) }?.apply()
+                    prefs?.edit()?.apply {
+                        if (newDir == null) remove("artDir") else putString("artDir", to.path)
+                        if (mark == null) remove("artNoMedia") else putString("artNoMedia", to.path)
+                    }?.apply()
                     clear()
                     notifyChanged()
+                    pool.execute { leaveFolder(from, to, put); if (oldMark?.length() == 0L) oldMark.delete() }
                 }
                 done(moved, ok)
             }
         }
+    }
+
+    /** Pictures are in [to] now: the copied ones in [from] go, and one saved there during the move comes along. */
+    private fun leaveFolder(from: File?, to: File, put: List<Pair<File, File>>) {
+        val copied = put.mapTo(HashSet()) { it.first.name }
+        var late = false
+        for (f in ownFiles(from)) try {
+            val target = File(to, f.name)
+            if (f.name !in copied && !target.exists()) {
+                if (!f.renameTo(target)) { f.copyTo(target); f.delete() }
+                late = true
+            } else if (target.length() == f.length()) f.delete()
+        } catch (_: Exception) { }
+        if (late) main.post { forgetMarks(); clear(); notifyChanged() }
     }
 
     // ---------------------------------------------------------------- file names
@@ -382,8 +461,14 @@ object Art {
         stored(g, ArtKind.HERO)
     }
 
+    /**
+     * The name a saved picture of [kind] has in memory. (Not "box": that's the top screen's box art ([box]), which can
+     * be another picture when the game has none saved.)
+     */
+    private fun savedSlot(kind: ArtKind) = if (kind == ArtKind.BOX) "boxonly" else kind.file
+
     /** Only the saved picture of one kind (used for the background, the logo, and the picker's 4 boxes). */
-    fun saved(g: Game, kind: ArtKind) = load(kind.file, g, kind.showPx, ask = when (kind) {
+    fun saved(g: Game, kind: ArtKind) = load(savedSlot(kind), g, kind.showPx, ask = when (kind) {
         ArtKind.SQUARE -> Ask.SAVED_SQUARE
         ArtKind.BOX -> Ask.SAVED_BOX
         ArtKind.HERO -> Ask.SAVED_HERO
@@ -466,16 +551,19 @@ object Art {
             val q = best ?: break
             queue.remove(q.key)
             running[q.key] = q
-            pool.execute { work(q) }
+            pool.execute { GameMode.gentle { work(q) } }
         }
     }
+
+    private val LOGO_KEY = ArtKind.LOGO.file + ":"
 
     /** On a worker: finds and reads one picture, then hands it to the screen's thread. */
     private fun work(q: Req) {
         var failed = false
         val bmp = try {
             val f0 = rememberedFile(q.key) ?: q.find()
-            val b = f0?.let { reader(it, q.px, q.small) }
+            // (a see-through logo, saved by an older version: like none, the game's name shows)
+            val b = f0?.let { reader(it, q.px, q.small) }?.takeIf { !q.key.startsWith(LOGO_KEY) || !nothingToSee(it) }
             if (f0 != null) { if (b != null) remember(q.key, f0) else dropChoice(q.key) }
             b
         } catch (_: Throwable) { failed = true; null }
@@ -483,7 +571,7 @@ object Art {
             running.remove(q.key)
             if (bmp != null) {
                 // (the next games' pictures that came after a game started aren't kept: the game gets the memory)
-                if (q.byView || q.gen == prefetchGen) { touchKept(); cache.put(q.key, bmp); if (q.byView) notifySoon() }
+                if (q.byView || q.gen == prefetchGen) { touchKept(bmp.byteCount); cache.put(q.key, bmp); if (q.byView) notifySoon() }
             }
             // "No picture" and "a file that isn't a picture" are remembered (until the art changes or a rescan).
             // Only a read that threw (file busy, low memory) is tried again.
@@ -504,6 +592,7 @@ object Art {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false           // not a picture
+        if (nothingToSee(bytes, bounds)) return false
         var out = bytes
         var ext = type
         if (compress || type == null) {          // (a format we can't keep as a file: compressed)
@@ -525,6 +614,24 @@ object Art {
         if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) { tmp.delete(); return false } }
         noted(f.name)
         main.post { forget(g) }
+        return true
+    }
+
+    /** A picture that is see-through all over (SteamGridDB has a few such logos): it would only hide the game's name. */
+    private fun nothingToSee(bytes: ByteArray, size: BitmapFactory.Options): Boolean {
+        var sample = 1
+        while (max(size.outWidth, size.outHeight) / (sample * 2) >= 300) sample *= 2
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return false
+        return nothingToSee(b).also { b.recycle() }
+    }
+
+    private fun nothingToSee(b: Bitmap): Boolean {
+        if (!b.hasAlpha()) return false
+        val row = IntArray(b.width)
+        for (y in 0 until b.height) {
+            b.getPixels(row, 0, b.width, 0, y, b.width, 1)
+            if (row.any { it ushr 24 > 8 }) return false
+        }
         return true
     }
 
@@ -552,12 +659,18 @@ object Art {
 
     /** Deletes only Twin's own picture files — never anything else in your folder. */
     fun removeAllSaved() {
-        ownFiles(dir).forEach { it.delete() }
-        thumbDir?.let { d -> pool.execute { d.listFiles()?.forEach { it.delete() } } }     // their small copies too
-        forgetMarks()
-        forgetAllChoices()
-        clear()
-        notifyChanged()
+        val d = dir
+        // (Off the screen's thread: thousands of files on an SD card take a while)
+        pool.execute {
+            ownFiles(d).forEach { it.delete() }
+            thumbDir?.listFiles()?.forEach { it.delete() }     // their small copies too
+            main.post {
+                forgetMarks()
+                forgetAllChoices()
+                clear()
+                notifyChanged()
+            }
+        }
     }
 
     /** "Title [1a2b3c4d] box.webp": the game's mark is in the brackets. */
@@ -596,7 +709,8 @@ object Art {
     private fun forget(g: Game) {
         gameRev++
         changedPath = g.path
-        for (slot in listOf("tile", "box", "sqtop", "wide") + ArtKind.entries.map { it.file }) {
+        dropWash(GAME_WASH + g.path)
+        for (slot in listOf("tile", "box", "sqtop", "wide") + ArtKind.entries.map { savedSlot(it) }) {
             val key = "$slot:${g.path}"
             cache.remove(key)
             missing.remove(key)
@@ -606,76 +720,42 @@ object Art {
     }
 
     /**
-     * Give the launcher's memory back: half when it's hidden, all of it when Android is short of memory. Short of
-     * memory while Twin is on a screen (a game on the other one): half, all of it when it's critical. (Pictures on
-     * screen stay: they're still drawn from there; the others load again when they're needed.)
+     * Twin is hidden (half of the pictures go), or stopped in the background and Android wants memory (all of them).
+     * While a game or app is up there, or Android is short of memory: see [GameMode.trim].
      */
     fun trim(level: Int) {
-        when {
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> { cache.evictAll(); AppIcons.trim() }
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> cache.trimToSize(cache.maxSize() / 2)
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> { cache.evictAll(); AppIcons.trim() }
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> cache.trimToSize(cache.maxSize() / 2)
-        }
+        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) { cache.evictAll(); AppIcons.trim() }
+        else cache.trimToSize(cache.maxSize() / 2)
         // The screens' kept pictures still hold theirs: let go of them too (Twin is hidden; drawn again when it shows)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) dropKept.toList().forEach { it() }
+        dropKept.toList().forEach { it() }
     }
 
     /**
-     * A game was just started: 3/4 of the pictures in memory go back, the quarter used last stays (the game's own,
-     * what the screens show), so Twin is there at once when you come back. The next games' pictures that were
-     * loading are dropped (and none load for a few seconds).
+     * A game was just started: 3/4 of the pictures in memory go back at once, the quarter used last stays (what the
+     * screens show); the rest follows, see [GameMode]. The next games' pictures that were loading are dropped (and
+     * none load for a few seconds).
      */
     fun gameStarted() {
-        gameAt = SystemClock.uptimeMillis()
-        prefetchGen++
+        stopPrefetch()
         quietUntil = SystemClock.uptimeMillis() + 5000
-        queue.values.removeAll { !it.byView }
         touchKept()
         cache.trimToSize(cache.maxSize() / 4)
     }
     private var prefetchGen = 0
     private var quietUntil = 0L
-    /** When the last game was started (0: none since). */
-    private var gameAt = 0L
-    /** Covered this soon after starting a game: it's the game (an app or a picker much later isn't). */
-    private const val COVER_MS = 10_000L
-    private val clearRun = Runnable { clearForGame() }
 
-    /** One of Twin's screens got covered: if a game was just started, every picture goes a moment later. */
-    fun screenCovered() {
-        if (gameAt == 0L || SystemClock.uptimeMillis() - gameAt > COVER_MS) return
-        main.removeCallbacks(clearRun)
-        main.postDelayed(clearRun, 1000)        // once the covered screen is really hidden
-    }
-
-    /**
-     * A game is on screen: like NeoStation, Twin lets go of the pictures it keeps in memory, so the game has it.
-     * What one of Twin's screens still shows stays (your games on the bottom screen with Now playing off) and so do
-     * the game's own pictures (Now playing shows them): drawn from there, nothing blinks. The rest loads again when
-     * Twin shows it.
-     */
-    internal fun clearForGame() {
-        var anyShown = false
-        for (d in dropIfHidden.toList()) if (d()) anyShown = true     // hidden screens let go of what they drew
-        kept.clear()
-        for (k in keepers) k(kept)                       // what the screens still showing use
-        val keepArt = HashSet<String>()
-        for (key in kept) if (!key.startsWith(ICON)) keepArt.add(key)
-        kept.clear()
-        val gamePath = NowPlaying.game?.path
-        for (k in cache.snapshot().keys) if (k !in keepArt && (gamePath == null || pathOf(k) != gamePath)) cache.remove(k)
-        // Nothing of Twin's is on a screen (Now playing covers the bottom one): app icons, the folders' pictures and the
-        // top screen's backgrounds go too. (Your games still on a screen: they stay, the dock shows its icons.)
-        if (!anyShown) { AppIcons.trim(); FolderIcons.clear(); Backgrounds.clear() }
-        NpPictures.trim(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)   // only what Now playing shows
+    /** The next games' pictures that are still loading aren't kept (none load while [GameMode] is on). */
+    internal fun stopPrefetch() {
+        prefetchGen++
         queue.values.removeAll { !it.byView }
-        // The memory really goes back now (Twin is idle while you play, so it might not for a long time)
-        try { Thread({ lowPriority(); Runtime.getRuntime().gc() }, "twin-gc").start() } catch (_: Throwable) { }
     }
+
+    /** The bottom screen got covered (see [LauncherState.onBottomHidden]). */
+    fun screenCovered() = GameMode.changed()
 
     /** The game list changed (a rescan): games that had no picture may have one now. The pictures in memory stay. */
-    fun forgetMissing() { missing.clear() }
+    fun forgetMissing() { missing.clear(); backs.evictAll() }
 
     /** Rescan games: look again for every picture (e.g. images you copied next to your ROMs). */
     fun refreshChoices() {
@@ -686,6 +766,7 @@ object Art {
     fun clear() {
         epoch++
         cache.evictAll()
+        backs.evictAll()
         missing.clear()
     }
 
@@ -711,8 +792,26 @@ object Art {
         Bitmap.createScaledBitmap(tiny, 192, max(48, 192 * tiny.height / tiny.width), true)
     }
 
-    /** The picture to blur behind a game: its background, else its box art (null while loading / none). */
-    fun backdropOf(g: Game): Bitmap? = saved(g, ArtKind.HERO) ?: box(g)
+    // The bottom screen's blurred backgrounds of the last few games (tiny): shown again, or drawn again while a game
+    // plays, they don't need the big picture they were made from.
+    private val backs = LruCache<String, Bitmap>(8)
+    private const val GAME_WASH = "game|"
+
+    /** The soft, blurry copy of [item]'s background (a game without one: of its box art), or null while it loads / none. */
+    fun backWash(item: Item?): Bitmap? {
+        if (item == null) return null
+        val g = (item as? GameItem)?.game
+        val key = if (g != null) GAME_WASH + g.path else item.key
+        backs.get(key)?.let { return it }
+        val hero = if (g != null) saved(g, ArtKind.HERO) else Backgrounds.get(item.key)
+        val w = wash(hero ?: g?.let { box(it) } ?: return null)
+        // (its background may still be loading: the box art's is only for the moment then)
+        if (hero != null || (g != null && "${ArtKind.HERO.file}:${g.path}" in missing)) backs.put(key, w)
+        return w
+    }
+
+    /** This item's background changed (see [backWash]). */
+    internal fun dropWash(key: String) { backs.remove(key) }
 
     // ---------------------------------------------------------------- your own images
 

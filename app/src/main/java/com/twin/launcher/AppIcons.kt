@@ -72,7 +72,8 @@ object AppIcons {
         val id = if (toSmall) "s:$k" else k
         if (!loading.add(id)) return
         worker.execute {
-            val bmp = try { loader(app, if (toSmall) SMALL_PX else PX) } catch (_: Throwable) { null }
+            var bmp: Bitmap? = null
+            GameMode.gentle { bmp = try { loader(app, if (toSmall) SMALL_PX else PX) } catch (_: Throwable) { null } }
             main.post {
                 loading.remove(id)
                 if (bmp != null) {
@@ -154,4 +155,11 @@ object AppIcons {
 
     /** Memory is short: let them go (they're made again when shown). */
     fun trim() { cache.evictAll(); small.evictAll() }
+
+    /** Only the ones a screen shows ([shown]: noted keys, see [Art.noting]) and the [dock]'s stay (see [GameMode]). */
+    fun keep(shown: Set<String>, dock: List<AppEntry>) {
+        val docked = dock.mapTo(HashSet()) { key(it) }
+        for (k in cache.snapshot().keys) if (k !in docked && Art.ICON + k !in shown) cache.remove(k)
+        small.evictAll()
+    }
 }

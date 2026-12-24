@@ -94,10 +94,10 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
     /** Only redrawn for a new selection when the trophy shows (signed in): otherwise nothing up here changes. */
     override fun onSelectionChanged() { if (Ra.signedIn && Ra.showOnTop) invalidate() }
 
-    /** Keeps the charging light (a few seconds) and the pops moving, ~30 times a second, only while the strip is on screen. */
+    /** Keeps the charging light (a few seconds) and the pops moving, ~60 times a second, only while the strip is on screen. */
     private fun nextFrame() {
         removeCallbacks(frame)
-        if (windowVisibility == VISIBLE && isShown && SysStatus.animating()) postDelayed(frame, 33)
+        if (windowVisibility == VISIBLE && isShown && SysStatus.animating()) postDelayed(frame, 8)
     }
 
     override fun onWindowVisibilityChanged(v: Int) {
@@ -226,7 +226,7 @@ class StatusStripView(ctx: Context) : View(ctx), LauncherState.Listener {
         // Light top styles (parchment, paper sky) get dark ink instead of white
         val ink = if (onArt) Skins.topInk() else null
         // Minimal look (the games are up here): the style's own text color, so it reads on its background
-        val fg = ink ?: if (onArt) 0xFFFFFFFF.toInt() else if (minimal) Skins.gridText() else Palette.text()
+        val fg = ink ?: if (onArt) 0xFFFFFFFF.toInt() else if (minimal) Skins.gridText() else Palette.pageText()
         val boardLetters = minimal && Board.bottom
         // (Terminal, Video store: their own letters there too)
         val skinFace = if (minimal && !boardLetters) Skins.bottom()?.face else null
@@ -471,9 +471,9 @@ class CaptionView(ctx: Context) : View(ctx), LauncherState.Listener {
         }
         titlePaint.typeface = Skins.sansBold
         subPaint.typeface = Skins.sans
-        titlePaint.color = Palette.text()
+        titlePaint.color = Palette.pageText()
         titlePaint.textSize = h * 0.5f
-        subPaint.color = Palette.subText()
+        subPaint.color = Palette.pageSubText()
         subPaint.textSize = h * 0.36f
         val sub = when (item) {
             is GameItem -> if (st.tab?.mixed == true) "   ${item.system?.short ?: ""}" else ""
@@ -535,7 +535,7 @@ class HintStripView(ctx: Context) : View(ctx), LauncherState.Listener {
             look != null -> look.dim
             ink != null -> (ink and 0x00FFFFFF) or (0xD9 shl 24)
             onArt -> 0xCCFFFFFF.toInt()
-            else -> Palette.subText()
+            else -> Palette.pageSubText()
         }
 
         val apps = st.tab?.isApps == true
@@ -580,9 +580,10 @@ class HintStripView(ctx: Context) : View(ctx), LauncherState.Listener {
             "A" to if (st.selectedItem() is GameItem) "Launch" else "Open",
             if (FreeGrid.editable()) "Y" to "Options · Edit" else "Y" to "Options",
             if (apps) "B" to "Back to games" else if (st.openFolder != null) "B" to "Close folder" else if (st.onlyAllGames) null else "L R" to "Filter",
-            "X" to if (apps) "Games" else "App",
+            "X" to if (apps) "Games" else "Apps",
             "L2 R2" to if (st.screenButtonShown) "Move grid" else "Dock",
-            "SELECT" to "Favorite",
+            // (folders and widgets can't be favorites)
+            if (FreeGrid.widgetSelected() || st.selectedItem().let { it == null || it is FolderItem }) null else "SELECT" to "Favorite",
             "START" to "Settings",
         ).filterNotNull().let { list -> if (caps) list.map { (g, l) -> g to l.uppercase() } else list }
         var space = h * 0.7f

@@ -5,12 +5,12 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.RectF
 import android.text.InputType
-import android.view.ContextThemeWrapper
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 /**
@@ -174,10 +174,10 @@ object RaSheets {
      * Sign in to RetroAchievements: your username and your Web API key (like Cocoon), checked with RetroAchievements
      * before it's kept. The box stays open while it's checked, and says what was wrong. [done]: signed in.
      */
-    fun signInDialog(ctx: Context, done: (() -> Unit)? = null) {
-        val theme = if (LauncherState.darkUi) android.R.style.Theme_DeviceDefault_Dialog_Alert
-        else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-        val tc = ContextThemeWrapper(ctx, theme)
+    fun signInDialog(ctx0: Context, done: (() -> Unit)? = null) {
+        val ctx = Dialogs.screenFor(ctx0)
+        val b = Dialogs.builder(ctx)
+        val tc = b.context              // (with the window's own colors)
         // Just copied the key on retroachievements.org? Fill it in (never the SteamGridDB key).
         val copied = clipText(ctx)
         val keyStart = if (copied != null && copied.matches(Regex("[A-Za-z0-9]{32}")) && copied != Sgdb.apiKey) copied else ""
@@ -193,14 +193,14 @@ object RaSheets {
             hint = "Username"
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_ACTION_NEXT
+            imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         }
         val key = EditText(tc).apply {
             setText(keyStart)
             hint = "Web API key"
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            imeOptions = EditorInfo.IME_ACTION_DONE
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         }
         val error = TextView(tc).apply {
             setTextColor(0xFFE5484D.toInt())
@@ -209,34 +209,45 @@ object RaSheets {
             visibility = android.view.View.GONE
         }
         val pad = (20 * dp).toInt()
-        val box = LinearLayout(tc).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 4, pad, 0)
-            addView(label("Username"))
-            addView(name)
-            addView(label("Web API key"))
-            addView(key)
-            addView(error)
+        // The text boxes first and what they're about under them: a keyboard on this screen leaves little room
+        val box = ScrollView(tc).apply {
+            isFocusable = false         // (the D-pad goes from the text boxes straight to the buttons)
+            addView(LinearLayout(tc).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad / 4, pad, 0)
+                addView(label("Username"))
+                addView(name)
+                addView(label("Web API key"))
+                addView(key)
+                addView(error)
+                addView(TextView(tc).apply {
+                    text = "Sign in with your username and your Web API key – not your password.\n" +
+                        "The key: sign in at retroachievements.org, open Settings → Authentication, and copy your Web API key."
+                    textSize = 14f
+                    setPadding(0, pad / 2, 0, 0)
+                })
+            })
         }
-        val dialog = AlertDialog.Builder(ctx, theme)
+        val dialog = b
             .setTitle("RetroAchievements")
-            .setMessage("Sign in with your username and your Web API key – not your password.\n" +
-                "The key: sign in at retroachievements.org, open Settings → Authentication, and copy your Web API key.")
             .setView(box)
             .setPositiveButton("Sign in", null)            // (set below: the box stays open while it's checked)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Show key", null)
             .create()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        @Suppress("DEPRECATION")
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)        // (it stays whole above the keyboard)
         // No screenshots / screen recording of the key (only on a secure screen: elsewhere the box couldn't be used)
         if (Ui.secureScreen(ctx)) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        dialog.show()
+        Dialogs.show(dialog)
         val ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         var checking = false
         // Cancel (or Back) while it's being checked: that sign-in doesn't count, whatever RetroAchievements answers
         dialog.setOnDismissListener { if (checking) { checking = false; Ra.cancelSignIn() } }
         fun signIn() {
             if (checking) return
+            Dialogs.keysAway(key)           // ("Checking…" and what was wrong are under it)
             val u = name.text.toString().trim()
             val k = key.text.toString().trim()
             when {
@@ -272,12 +283,15 @@ object RaSheets {
             key.setSelection(key.text.length)
             (b as Button).text = if (shown) "Hide key" else "Show key"
         }
-        (if (name.text.isEmpty()) name else key).requestFocus()
+        val first = if (name.text.isEmpty()) name else key
+        first.requestFocus()
+        Dialogs.typeIn(first)
     }
 
     private fun showError(v: TextView, text: String) {
         v.text = text
         v.visibility = android.view.View.VISIBLE
+        v.post { v.requestRectangleOnScreen(android.graphics.Rect(0, 0, v.width, v.height)) }     // (above the keyboard)
     }
 
     private fun clipText(ctx: Context): String? = try {

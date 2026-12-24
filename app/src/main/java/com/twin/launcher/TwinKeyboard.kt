@@ -8,10 +8,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Gravity
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.Window
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
@@ -62,6 +66,15 @@ class TwinKeyboard : InputMethodService() {
             Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) == id(ctx)
         } catch (_: Throwable) { false }
 
+        /** Another keyboard that's turned on in Android's list and types (not voice typing): its id, or null. */
+        fun other(ctx: Context): String? = try {
+            val id = id(ctx)
+            ctx.getSystemService(InputMethodManager::class.java)?.enabledInputMethodList?.firstOrNull { m ->
+                m.id != id && (m.subtypeCount == 0 ||
+                    (0 until m.subtypeCount).any { m.getSubtypeAt(it).let { s -> !s.isAuxiliary && s.mode != "voice" } })
+            }?.id
+        } catch (_: Throwable) { null }
+
         fun overlayAllowed(ctx: Context): Boolean = try { Settings.canDrawOverlays(ctx) } catch (_: Throwable) { false }
 
         /**
@@ -72,10 +85,54 @@ class TwinKeyboard : InputMethodService() {
          */
         fun choose(ctx: Context) {
             later.postDelayed({
+                val b = BottomActivity.current()
+                if (b != null && !isMain(ctx) && Rest.keepsFocus(b)) {
+                    chooseOver(b)
+                    return@postDelayed
+                }
                 for (c in askFrom(ctx, listOf(MainActivity.current, BottomActivity.current()), isMain(ctx))) {
                     try { c.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker() } catch (_: Throwable) { }
                 }
             }, 150L)
+        }
+
+        /**
+         * A Windows game is up and keeps the focus (see [Rest.sync]): Android wouldn't answer. So [a]'s screen gets the
+         * place in front, and a window that can't be seen takes the focus there, only while the list is open. After that
+         * the game gets it back by itself.
+         */
+        private fun chooseOver(a: Activity) {
+            FrontActivity.start(a, FrontActivity::class.java, a.display?.displayId ?: return)
+            later.postDelayed({ askOver(a) }, 250L)
+        }
+
+        private fun askOver(a: Activity) {
+            if (a.isFinishing || a.isDestroyed) return
+            val d = android.app.Dialog(a, android.R.style.Theme_Translucent_NoTitleBar)
+            val close = Runnable {
+                try { d.dismiss() } catch (_: Exception) { }
+                LauncherState.refreshUi()          // (Settings: "Main ✓". Its own window doesn't get the focus back, that's the game's)
+            }
+            var asked = false
+            d.setContentView(object : View(a) {
+                override fun onWindowFocusChanged(has: Boolean) {
+                    super.onWindowFocusChanged(has)
+                    if (!has) { later.removeCallbacks(close); return }          // (the list is open)
+                    if (asked) { later.post(close); return }                    // (and closed again)
+                    asked = true
+                    later.postDelayed({
+                        try { a.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker() } catch (_: Throwable) { }
+                    }, 100L)
+                    later.postDelayed(close, 1500L)
+                }
+            })
+            d.window?.run {
+                clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+                setLayout(1, 1)
+                setGravity(Gravity.TOP or Gravity.START)
+            }
+            try { d.show() } catch (_: WindowManager.BadTokenException) { }
         }
 
         /**
@@ -109,7 +166,22 @@ class TwinKeyboard : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         current = this
+        LauncherState.lookOnly(this)
         Sounds.init()
+        KeyboardPanel.started(this)
+    }
+
+    /**
+     * Turned off in Twin's Settings: the keyboard you had before takes over (or another one that's turned on). False:
+     * there is no other keyboard, so this one stays – a text box always gets one.
+     */
+    fun stepAside(): Boolean {
+        val to = other(this) ?: return false
+        return try {
+            if (!switchToPreviousInputMethod()) switchInputMethod(to)
+            KeyboardPanel.left(this)
+            true
+        } catch (_: Throwable) { false }
     }
 
     override fun onDestroy() {
@@ -122,8 +194,24 @@ class TwinKeyboard : InputMethodService() {
         super.onDestroy()
     }
 
-    /** Never the whole screen (Android does that on landscape screens otherwise). */
+    /**
+     * Never the whole screen (Android does that on landscape screens otherwise: a white box covers the app). The Thor's
+     * Android doesn't ask the first one: there every keyboard on a landscape screen counts as full-screen, and apps don't
+     * make room for it. So these say it too.
+     */
     override fun onEvaluateFullscreenMode(): Boolean = false
+    override fun isFullscreenMode(): Boolean = false
+    override fun isExtractViewShown(): Boolean = false
+    override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) =
+        super.onConfigureWindow(win, false, isCandidatesOnly)
+
+    /** Android's bar under (or without) the keys is black, whatever the app behind it looks like. */
+    @Suppress("DEPRECATION")
+    private fun blackBar() {
+        val w = window?.window ?: return
+        w.navigationBarColor = android.graphics.Color.BLACK
+        w.insetsController?.setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
+    }
 
     /** Always shown when a text box asks (with the controller plugged in, Android could think a keyboard is there). */
     override fun onEvaluateInputViewShown(): Boolean {
@@ -134,6 +222,7 @@ class TwinKeyboard : InputMethodService() {
     override fun onCreateInputView(): View {
         val h = FrameLayout(this)
         holder = h
+        blackBar()
         if (KeyboardPanel.visible && KeyboardPanel.inImeWindow) keysInWindow(true)
         return h
     }
@@ -159,6 +248,7 @@ class TwinKeyboard : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (!KeyboardPanel.isOn(this) && stepAside()) return
         KeyboardPanel.showForText(this)
     }
 

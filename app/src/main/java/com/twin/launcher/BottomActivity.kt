@@ -27,12 +27,42 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
         private var live: BottomActivity? = null
         /** The bottom screen (for Android's keyboard list, which opens only from the screen with the focus), or null. */
         fun current(): BottomActivity? = live
+        /** All of Twin is loaded in this process, or was asked for: never [light] again. */
+        private var all = false
         private const val PICK_FOLDER = 7
         private const val PICK_ART_FOLDER = 11
         private const val PICK_IMAGE = 9
     }
 
+    /**
+     * Only black, nothing of Twin is loaded: Android just stopped Twin to get memory for the game, and started this again
+     * (see [Rest.startLight]). Two taps, Home, or the game being left: all of it.
+     */
+    var light = false; private set
+    private var black: Black? = null
+    private var tappedAt = 0L
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val giveBack = Runnable { FrontActivity.start(this, FrontActivity::class.java) }
+
+    private fun lightStart(): Boolean {
+        if (all || LauncherState.ready || !Rest.startLight(this)) { all = true; return false }
+        light = true
+        live = this
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)     // (a touch takes nothing from the game)
+        black = Black(this).also { setContentView(it) }
+        black?.say("Black, so your game gets the memory  ·  tap twice for your games", 5000L)
+        keyDot.show()
+        return true
+    }
+
+    fun loadAll() {
+        if (!light || isFinishing || isDestroyed) return
+        all = true
+        recreate()
+    }
+
     private val st = LauncherState
+    internal val keyDot = KeyDot(this)
     private lateinit var root: FrameLayout
     private lateinit var options: OptionsView
     private lateinit var menu: MenuView
@@ -56,6 +86,7 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
         }
         // Only one bottom screen at a time.
         live?.let { if (it !== this && !it.isFinishing) it.finish() }
+        if (lightStart()) return
         live = this
         st.init(this, restored = savedInstanceState != null)     // (Twin stopped by Android while you played: see init)
         Sounds.init()
@@ -123,20 +154,23 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
         Picker.host = picker
         OptionsView.host = options
         setContentView(root)
+        Rest.sync()             // (Twin was started again behind a Windows game: that keeps the controller)
+        Rest.restarted()
         coverCheck()
         st.addListener(this)
         Art.listeners.add(artListener)
 
         // Android may start us on its own (as the secondary-screen home) before the top screen loads.
-        if (st.tabs.isEmpty()) {
-            st.reloadApps()
-            st.rescan()
-        }
+        if (st.tabs.isEmpty()) st.reloadApps()
+        if (st.lastScan == 0L) st.rescan()
     }
 
     override fun onDestroy() {
+        keyDot.hide()
         if (live === this) live = null
+        main.removeCallbacks(giveBack)
         if (shownBy === this) { shownBy = null; shownOnDisplay = -1 }
+        if (light) { super.onDestroy(); return }
         st.removeListener(this)
         Art.listeners.remove(artListener)
         Menus.forget(this)
@@ -166,34 +200,56 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
         // Under Now playing (it covers all of it) the look's background isn't painted every frame for nothing
         val b = if (covered) null else bg
         if (root.background !== b) root.background = b
+        GameMode.look()
     }
 
     override fun onStart() {
         super.onStart()
         shownOnDisplay = try { display?.displayId ?: -1 } catch (_: Exception) { -1 }
         shownBy = this
+        if (light) return
         st.onBottomShown()
     }
 
     /** Home pressed on the bottom screen while we're showing: leave ••• Apps, back to your games. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (light) { loadAll(); return }
         st.backToGames()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (light) return
         if (!hasFocus) Controls.releaseSticks()      // a stick held as something else opens never keeps pressing
         // Back from Android's keyboard pages or its "Choose keyboard" list: Settings shows Twin keyboard's steps as they are now
         if (hasFocus && st.optionsOpen && ::options.isInitialized) { TwinKeyboard.forgetStatus(); options.invalidate() }
     }
 
+    /** Of the two screens this is the one in front now, or not any more: a Windows game up there has to have that place. */
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (light) {
+            main.removeCallbacks(giveBack)
+            if (isTopResumedActivity) main.postDelayed(giveBack, 1000L)
+            return
+        }
+        Dialogs.front(this, isTopResumedActivity)
+        if (live === this) Rest.front(isTopResumedActivity)
+    }
+
     override fun onPause() {
+        if (light) { super.onPause(); return }
         Notes.notInFront(this)  // an app or a game is coming up here: a message showing moves to the top screen
         super.onPause()
     }
 
     override fun onStop() {
+        if (light) {
+            if (shownBy === this) { shownBy = null; shownOnDisplay = -1 }
+            super.onStop()
+            return
+        }
         st.saveNow()            // an app or a game is taking this screen (or it went off): nothing waits to be saved
         if (shownBy === this) { shownBy = null; shownOnDisplay = -1 }
         // Another app now covers the bottom screen → the top screen shows the grid instead.
@@ -203,12 +259,14 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
 
     override fun onResume() {
         super.onResume()
-        Notes.inFront(this)     // Twin's messages may show up here again
         window.insetsController?.let {
             it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        if (light) return
+        Notes.inFront(this)     // Twin's messages may show up here again
         if (st.refreshAccess()) st.rescan()
+        st.checkShortcuts()
         Menus.host = menu
         Menus.sheet = sheet
         Picker.host = picker
@@ -222,8 +280,22 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
      */
     private fun top(): MainActivity? = MainActivity.current?.takeIf { !it.isFinishing && !it.isDestroyed }
 
+    /**
+     * A picker while a game or app is on the top screen: down here, so the game isn't covered (a Windows game can close
+     * then). True: it's open.
+     */
+    private fun pickHere(i: Intent, code: Int): Boolean {
+        if (!st.appsUseFreeScreen || !st.topBusy || st.bottomBusy) return false
+        st.markBottomOpen()
+        return try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, code); true
+        } catch (_: Exception) { false }
+    }
+
     /** Android's folder picker, shown on the big top screen. Then: "What's in this folder?" */
     fun pickFolder() {
+        if (pickHere(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER)) return
         top()?.let { it.pickFolder(); return }
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         val opts = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY)
@@ -268,9 +340,10 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
     private var onArtFolder: ((String) -> Unit)? = null
 
     override fun pickArtFolder(onPicked: (String) -> Unit) {
-        top()?.let { it.pickArtFolder(onPicked); return }
         onArtFolder = onPicked
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        if (pickHere(i, PICK_ART_FOLDER)) return
+        top()?.let { onArtFolder = null; it.pickArtFolder(onPicked); return }
         try {
             @Suppress("DEPRECATION")
             startActivityForResult(i, PICK_ART_FOLDER, ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle())
@@ -288,9 +361,10 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
     private var onImage: ((android.net.Uri) -> Unit)? = null
 
     override fun pickImage(onPicked: (android.net.Uri) -> Unit) {
-        top()?.let { it.pickImage(onPicked); return }
         onImage = onPicked
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+        if (pickHere(i, PICK_IMAGE)) return
+        top()?.let { onImage = null; it.pickImage(onPicked); return }
         try {
             @Suppress("DEPRECATION")
             startActivityForResult(i, PICK_IMAGE, ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle())
@@ -304,19 +378,36 @@ class BottomActivity : Activity(), LauncherState.Listener, ImagePicking {
         }
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
-        Controls.onKeyDown(this, keyCode, event) || super.onKeyDown(keyCode, event)
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (light) { if (keyCode != KeyEvent.KEYCODE_BACK) return super.onKeyDown(keyCode, event); loadAll(); return true }
+        return Controls.onKeyDown(this, keyCode, event) || super.onKeyDown(keyCode, event)
+    }
 
     /** Any touch down here while your games show over Now playing: they stay a while longer. */
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) NowPlaying.activity()
+        if (light) {            // (two taps, like the black screen itself: see RestActivity)
+            if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - tappedAt < 3000L) loadAll() else { tappedAt = now; black?.say("Tap again for your games", 3000L) }
+            }
+            return true
+        }
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) { Dialogs.touched(this); NowPlaying.activity() }
+        if (ev.actionMasked != android.view.MotionEvent.ACTION_MOVE) GameMode.used()
         return super.dispatchTouchEvent(ev)
+    }
+
+    /** (The top screen passes this on too, but after Android stopped Twin behind a game only this one is there.) */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (light) return
+        if (MainActivity.current == null) GameMode.trim(level)
     }
 
     /** Analog L2 / R2 → dock. The stick still moves like the D-pad. */
     override fun onGenericMotionEvent(event: android.view.MotionEvent): Boolean =
-        Controls.onMotion(this, event) || super.onGenericMotionEvent(event)
+        (!light && Controls.onMotion(this, event)) || super.onGenericMotionEvent(event)
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-        Controls.onKeyUp(keyCode) || super.onKeyUp(keyCode, event)
+        (!light && Controls.onKeyUp(keyCode)) || super.onKeyUp(keyCode, event)
 }

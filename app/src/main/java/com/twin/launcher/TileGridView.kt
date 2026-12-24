@@ -6,11 +6,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.OvershootInterpolator
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -31,6 +33,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
 
     private val st = LauncherState
     private var rows = 2
+    internal val rowCount get() = rows
     private var tile = 0f
     /**
      * One game's place in Scroll / Pages: [cw] wide, [ch] tall. Tiles: both [tile]. The Terminal's list: wide rows; the
@@ -99,11 +102,14 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         for (n in tileNodes.values) out.addAll(n.keys)
         for (n in freeNodes.values) out.addAll(n.keys)
         out.addAll(stripKeys)
+        out.addAll(directKeys)
     }
+    /** The pictures of the tiles drawn on their own (the selected one; all of them while you move one). */
+    private val directKeys = ArrayList<String>()
     /** Memory is short and Twin is hidden: let go of the kept tiles (drawn again when it shows). */
     private val dropper: () -> Unit = {
         dropTileNodes(all = true); dropFreeNodes(all = true)
-        strip.discardDisplayList(); stripKeys.clear()
+        strip.discardDisplayList(); stripKeys.clear(); directKeys.clear()
         stripDirty = true
         invalidate()
     }
@@ -186,6 +192,9 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     /** The held tile started Edit itself (the Clock): letting go shows no menu. */
     private var pressQuiet = false
     private var activePointer = -1
+    /** The tile a finger holds (its key), and which finger (Scroll / Pages without widgets). */
+    private var dragKey: String? = null
+    private var dragPointer = 0
     /** The finger that moved a tile was lifted while another one stays down: ignore the rest of this touch. */
     private var swallow = false
     private var downX = 0f
@@ -220,8 +229,14 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     private var dragMoved = false
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
 
+    /** Scroll: the strip goes on after a flick. */
+    private val glide = Glide(this, horizontal = true) { nextFrame() }
+    private var stopping = false
+
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
+            stopping = glide.running
+            glide.stop()
             scrollTarget = scroll
             flung = false
             return true
@@ -244,12 +259,14 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
                 goToPage(from)
                 return true
             }
-            scrollTarget = clamp(scroll - vx * 0.35f)
-            nextFrame()
+            scrollTarget = scroll
+            glide.flick(scroll, -vx, maxScroll())
             return true
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
+            if (SystemClock.uptimeMillis() < tapsOff) return true       // (a second tap right after one that opened something)
+            if (stopping) return true           // (it only stopped the strip, still going after a flick)
             if (free) return freeTap(e)
             if (st.visible.isEmpty()) { onEmptyTap?.invoke(); return true }
             val i = hit(e.x, e.y)
@@ -262,7 +279,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
                 return true
             }
             if (i < 0) return false
-            if (i == st.selected) st.selectedItem()?.let { onLaunch?.invoke(it) }
+            if (i == st.selected) st.selectedItem()?.let { tapsOff = SystemClock.uptimeMillis() + 400L; onLaunch?.invoke(it) }
             else if (st.select(i)) Sounds.move()
             return true
         }
@@ -281,13 +298,16 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             // Lift the tile: it now follows your finger.
             dragIndex = i
             dropIndex = i
+            dragKey = st.visible.getOrNull(i)?.key
+            dragPointer = e.getPointerId(0)
             dragX = e.x; dragY = e.y
             dragStartX = e.x; dragStartY = e.y
             dragMoved = false
             Sounds.fav()
             invalidate()
         }
-    })
+    }).apply { setOnDoubleTapListener(null) }      // (else Android keeps the second of two quick taps, or a swipe right after a tap, to itself)
+    private var tapsOff = 0L
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -491,7 +511,8 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             return
         }
         val first = page * cpp * rows
-        if (pageOfCol(st.selected / rows) != page && first < st.visible.size) {
+        // (Move mode: the tile you're moving stays the one selected; the next tap says where it goes)
+        if (!st.moving && pageOfCol(st.selected / rows) != page && first < st.visible.size) {
             if (st.select(first)) Sounds.move()
         }
         nextFrame()
@@ -553,6 +574,8 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
 
     override fun onItemsChanged() {
         val id = st.tab?.id
+        // Another list, or not the same tile there, while a finger holds one: it's let go, nothing moves
+        if (dragIndex >= 0 && (id != shownTab || st.visible.getOrNull(dragIndex)?.key != dragKey || dropIndex >= st.visible.size)) dragIndex = -1
         if (id != shownTab) {
             // New tab: start at its selected tile without a long slide.
             shownTab = id
@@ -588,9 +611,13 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (free) return onTouchFree(event)
         if (dragIndex >= 0) {
-            when (event.actionMasked) {
+            // (Only the finger that holds the tile moves it and lets it go)
+            val lifted = event.actionMasked == MotionEvent.ACTION_POINTER_UP && event.getPointerId(event.actionIndex) == dragPointer
+            when (if (lifted) MotionEvent.ACTION_UP else event.actionMasked) {
                 MotionEvent.ACTION_MOVE -> {
-                    dragX = event.x; dragY = event.y
+                    val f = event.findPointerIndex(dragPointer)
+                    if (f < 0) return true
+                    dragX = event.getX(f); dragY = event.getY(f)
                     if (!dragMoved && (abs(dragX - dragStartX) > slop || abs(dragY - dragStartY) > slop)) dragMoved = true
                     val d = slotAt(dragX, dragY)
                     if (d != dropIndex) { dropIndex = d; Sounds.move() }
@@ -691,6 +718,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     }
 
     private fun drawGrid(c: Canvas) {
+        glide.next(scrollTarget)?.let { scroll = clamp(it); scrollTarget = it }
         val diff = scrollTarget - scroll
         if (abs(diff) > 0.5f) {
             scroll += diff * 0.22f
@@ -718,7 +746,9 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         if (paged) {
             val p0 = Math.floor((scroll / width).toDouble()).toInt().coerceAtLeast(0)
             firstCol = p0 * cpp
-            lastCol = min(columns - 1, (p0 + 2) * cpp - 1)
+            // (the next page too, for a short slide; while a game is up there only what you see)
+            val seen = if (GameMode.on && scroll == p0 * width.toFloat()) 1 else 2
+            lastCol = min(columns - 1, (p0 + seen) * cpp - 1)
         } else {
             firstCol = max(0, ((scroll - padX) / step).toInt())
             lastCol = min(columns - 1, ((scroll + width) / step).toInt() + 1)
@@ -727,6 +757,9 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         val sel = st.selected
         artEpoch = Art.epoch
         artGameRev = Art.gameRev
+        directKeys.clear()
+        val noted = Art.noting
+        Art.noting = directKeys         // (the kept tiles note their own, see [record])
         if (!dragging && c.isHardwareAccelerated) {
             drawStrip(c, list, firstCol, lastCol, sel, mixed)
             Art.missed = false
@@ -759,6 +792,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             }
         }
         directMissed = Art.missed
+        Art.noting = noted
         val lk = look
         if (lk != null) drawFooter(c, lk, list)
         else if (paged) drawPageDots(c) else drawScrollBar(c)
@@ -801,7 +835,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             // Up to about twice the screen's width in all (a picture that size is quick to keep)
             val step = cw + gap
             val shown = colX(lastCol) + cw - colX(firstCol)
-            val more = ((width * 2.2f - shown) / step / 2f).toInt().coerceIn(0, 6)
+            val more = if (GameMode.on) (if (paged) 0 else 1) else ((width * 2.2f - shown) / step / 2f).toInt().coerceIn(0, 6)
             stripFrom = max(0, firstCol - more)
             stripTo = min(columns - 1, lastCol + more)
             val m = min(cw, ch) * 0.5f
@@ -922,7 +956,8 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     private fun drawPageDots(c: Canvas) {
         val n = pages
         if (n <= 1) return
-        val r = (gap * 0.13f).coerceAtLeast(3f)
+        // (Smaller when there are so many pages that they wouldn't fit)
+        val r = min((gap * 0.13f).coerceAtLeast(3f), (width - gap) / ((n - 1) * 3.4f + 4.5f))
         val space = r * 3.4f
         val activeW = r * 4.5f
         val y = height - gap * 0.45f
@@ -954,11 +989,12 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     }
 
     private fun drawEmpty(c: Canvas) {
-        emptyPaint.color = Skins.bottom()?.text ?: Palette.text()
+        emptyPaint.color = Skins.gridText()
         emptyPaint.textSize = height * if (dense) 0.06f else 0.075f
-        emptySmall.color = Skins.bottom()?.subText ?: Palette.subText()
+        emptySmall.color = Skins.gridSubText()
         emptySmall.textSize = height * if (dense) 0.04f else 0.05f
         val (big, small) = when {
+            Db.hold -> "Your games are safe" to "Is the phone full? Free some space, then restart it"
             st.tab?.isApps == true && st.allApps.isNotEmpty() -> "All apps are hidden" to "Settings → Home & system → Choose which apps show"
             st.tab?.isApps == true -> "Loading apps…" to ""
             st.tab?.id == Tab.FAVS && st.games.isNotEmpty() -> "No favorites yet" to "Press Y on a game to add it"
@@ -1178,7 +1214,20 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
     private fun freeTap(e: MotionEvent): Boolean {
         val l = fl ?: return false
         val cl = hitCell(l, e.x, e.y)
-        if (FreeGrid.fcarry != null) { FreeGrid.flowDrop(); Sounds.ok(); return true }   // carrying with the D-pad: drop
+        if (FreeGrid.fcarry != null) {
+            // Carrying with the D-pad: drop. Move (from the menu): first to the spot you tapped
+            if (FreeGrid.flowMoving) {
+                val s = tile + gap
+                val r = floor((e.y - padY - gap / 2) / s).toInt()
+                if (paged) {
+                    val p = Math.round(scrollTarget / width).coerceIn(0, FreeGrid.flowMaxPage())
+                    FreeGrid.flowDragTo(p, floor((e.x + scroll - p * width - pageMargin + gap / 2) / s).toInt(), r)
+                } else FreeGrid.flowDragTo(0, floor((e.x + scroll - padX + gap / 2) / s).toInt(), r)
+            }
+            FreeGrid.flowDrop()
+            Sounds.ok()
+            return true
+        }
         if (st.moving && l.flow) {
             // Move mode (from the menu), among widgets: tap where the tile should go
             val n = st.visible.size
@@ -1205,6 +1254,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             return true
         }
         if (cl.id == FreeGrid.selectedId(l)) {
+            tapsOff = SystemClock.uptimeMillis() + 400L
             if (cl.widget != null) FreeGrid.openWidget(context) else itemFor(cl.id)?.let { onLaunch?.invoke(it) }
         } else if (FreeGrid.selectCell(l, cl)) Sounds.move()
         return true
@@ -1327,11 +1377,14 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             downX = x
             downY = y
             val xHit = removeAt(l, x, y)
+            /** The strip still goes on after a flick: it stops under the finger. */
+            fun hold() { if (glide.running) { glide.stop(); scrollTarget = scroll } }
             val hHit = if (xHit == null) handleAt(l, x, y) else null
             val tHit = if (xHit == null && hHit == null) hitCell(l, x, y) else null
             when {
-                xHit != null -> { touchMode = 4; touchCell = xHit.id; return true }
+                xHit != null -> { hold(); touchMode = 4; touchCell = xHit.id; return true }
                 hHit != null -> {
+                    hold()
                     FreeGrid.selectCell(l, hHit)
                     rectOf(hHit, cellR)
                     baseL = cellR.left
@@ -1346,6 +1399,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
                 }
                 // (Scroll / Pages: on a game the finger scrolls; hold it first to move it)
                 tHit != null && (!fe || tHit.widget != null) -> {
+                    hold()
                     touchMode = 1
                     touchCell = tHit.id
                     rectOf(tHit, cellR)
@@ -1541,6 +1595,9 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
         artEpoch = Art.epoch
         artGameRev = Art.gameRev
         if (paged && !l.flow) drawEmptyPages(c, l, editing)
+        directKeys.clear()
+        val noted = Art.noting
+        Art.noting = directKeys         // (the kept tiles note their own, see [record])
         if (!editing && c.isHardwareAccelerated) {
             drawFreeStrip(c, l, selId, mixed)
             Art.missed = false
@@ -1589,6 +1646,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             drawCell(c, l, held, cellR, sel = true, mixed = mixed, lifted = true)
         }
         directMissed = Art.missed
+        Art.noting = noted
         if (paged) drawPageDots(c) else drawScrollBar(c)
         drawFreeNote(c)
         scheduleClock(l)
@@ -1608,7 +1666,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
             stripRev = FreeGrid.rev
             stripSelId = selId
             stripZone = zone
-            val more = width * 0.6f
+            val more = width * if (GameMode.on) 0.1f else 0.6f
             stripL = viewL - more
             stripR = viewR + more
             val left = Math.floor((stripL - tile * 0.5f).toDouble()).toFloat()
@@ -1633,7 +1691,7 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
                     // A widget (clock, last played …): drawn into the strip each time, its pictures noted
                     Art.noting = stripKeys
                     Art.missed = false
-                    try { drawCell(rc, l, cl, cellR, sel = false, mixed = mixed) } finally { Art.noting = null }
+                    try { drawCell(rc, l, cl, cellR, sel = false, mixed = mixed) } finally { Art.noting = directKeys }
                     if (Art.missed) missed = true
                 }
             } finally {
@@ -1783,7 +1841,9 @@ class TileGridView(ctx: Context, private val dense: Boolean = false) : View(ctx)
                 else {
                     val o = tile * 0.25f
                     val save = c.saveLayerAlpha(r.left - o, r.top - o, r.right + o, r.bottom + o, (100 - see) * 255 / 100)
+                    TileDraw.nameless = true
                     drawItem(c, gameItem(g), r, false, false, false, -1, unit)
+                    TileDraw.nameless = false
                     c.restoreToCount(save)
                     TileDraw.widgetName(c, g, r, unit * st.cornerFrac)
                     if (sel) widgetRing(c, r, unit * st.cornerFrac)

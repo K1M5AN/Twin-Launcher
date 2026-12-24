@@ -157,8 +157,9 @@ object Wallpapers {
         // Written next to it first, then swapped in: a half-written file is never read
         val tmp = File(d, "${s.id}.tmp")
         // Compress pictures (Settings → Box art) off: the file exactly as it came
-        if (Art.compress) tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }
-        else tmp.writeBytes(bytes)
+        // (compress says false, it doesn't throw, when the phone is full: the one you had stays then)
+        if (!Art.compress) tmp.writeBytes(bytes)
+        else if (!tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }) throw Exception()
         val dest = file(s)
         if (!tmp.renameTo(dest)) { dest.delete(); if (!tmp.renameTo(dest)) throw Exception() }
         main.post {
@@ -215,4 +216,7 @@ object Wallpapers {
         }
         return true
     }
+
+    /** Nothing of Twin's shows it: let go of the picture (read again from its file when it's shown). Main thread. */
+    fun release() { for (slot in slots.values) slot.bmp = null }
 }

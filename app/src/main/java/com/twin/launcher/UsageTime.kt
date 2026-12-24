@@ -49,6 +49,21 @@ object UsageTime {
         }
     }
 
+    /** The app (not Twin) that came up last in the last [ms], or null if there was none or Android can't tell. */
+    fun lastUp(ctx: Context, ms: Long): String? = try {
+        val now = System.currentTimeMillis()
+        val events = ctx.getSystemService(UsageStatsManager::class.java)?.queryEvents(now - ms, now)
+        val e = UsageEvents.Event()
+        var pkg: String? = null
+        while (events != null && events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.packageName != ctx.packageName) pkg = e.packageName
+        }
+        pkg
+    } catch (_: Exception) {
+        null
+    }
+
     /**
      * Milliseconds the app [pkg] had a screen up between [from] and [to], or null if that can't be told.
      * An app can have several screens (activities); the clock runs while at least one is up.
