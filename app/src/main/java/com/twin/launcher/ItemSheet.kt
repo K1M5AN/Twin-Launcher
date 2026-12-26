@@ -602,7 +602,7 @@ object ItemSheets {
                 }
                 sys?.let { s ->
                     val grouped = st.isGrouped(s.id)
-                    rows += SheetRow("folder", "All ${s.short} games in a folder", on = grouped) { st.setGrouped(s.id, !grouped, (item as? GameItem)?.game) }
+                    rows += SheetRow("folder", "All ${s.short} games in a folder", on = grouped) { st.setGrouped(s.id, !grouped, g) }
                 }
                 // Its own Now playing screen (two screens: it's changed down here), or the default
                 if (NowPlayingEditView.current != null) {

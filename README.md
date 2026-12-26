@@ -18,6 +18,9 @@ for every tile picture that loads on the bottom screen.
 
 ## What's new
 
+- **1.2.7** – **Twin keyboard** changes keys like Android's own keyboard. At the bottom left: **?123** in ABC, and in ?123
+  **ABC** (back to the letters) and **=\\<** (a second page of signs: ~ | € £ ° { } [ ] < > …). Esc and Tab are on the PC
+  keys, which stay as they were. See [Twin keyboard](#twin-keyboard).
 - **1.2.6** – **Windows games no longer close by themselves** (GameNative, Winlator, GameHub …). Android counted Twin's bottom
   screen as more important than the game after a touch on it, so when memory ran out it closed the game. Now a plain
   black screen (its own tiny process) covers the bottom screen while you play, the rest of Twin goes to the
@@ -391,8 +394,10 @@ you type in keeps its whole screen, and it can type into an app on either screen
   **keyboard button in the dock** (between ••• and the gear), then **tap the game once** so it has the controller,
   and type. The keys go to the game like a USB keyboard's; the line on top shows what you typed. Tap the button again
   (or **Close**, or SELECT) to hide it, and the controller goes back to the game.
-- **Keys**: ABC (letters, Shift once / twice = caps, Esc, Tab, space, Enter) · **?123** (numbers and signs) ·
-  **PC** (F1–F12, Ins, Del, Home, End, PgUp, PgDn, Ctrl, Alt, Shift, arrows, Alt + Tab, Alt + Enter, Alt + F4).
+- **Keys**: ABC (letters, Shift once / twice = caps, space, Enter) · **?123** (numbers and signs) ·
+  **PC** (F1–F12, Ins, Del, Home, End, PgUp, PgDn, Esc, Tab, Ctrl, Alt, Shift, arrows, Alt + Tab, Alt + Enter, Alt + F4).
+  Like on Android's own keyboard, the keys at the bottom left go to the other keys: **?123** in ABC, and in ?123 **ABC**
+  (the letters again) and **=\\<** (more signs: ~ | € £ ° { } [ ] < > …; **?123** there goes back).
   Tap **Ctrl** or **Alt**, then a key: Ctrl + C. The line on top says where the keys go, and "Sent: F5" for keys
   you can't see.
 - **Copy · Paste · Cut** (on the top line, between the sets and **Close**): they send Ctrl + C, Ctrl + V and

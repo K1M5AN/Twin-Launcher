@@ -254,8 +254,9 @@ object KeyboardPanel {
     /** A key touched on screen ([moveRing]: the ring goes there too). */
     fun tapKey(row: Int, index: Int, moveRing: Boolean) {
         if (moveRing) state.ringTo(row, index)
+        val layer = state.layer
         val out = state.press(row, index)
-        flash(row, index)
+        if (state.layer == layer) flash(row, index)       // (another set now: another key is in its place)
         deliver(out)
         changed()
     }
@@ -358,6 +359,7 @@ object KeyboardPanel {
     fun padKey(keyCode: Int, repeat: Int): Boolean {
         // (Held down after it closed the keyboard: the app gets nothing of that press, neither down nor up)
         if (!visible) { if (repeat == 0) held.remove(keyCode); return keyCode in held }
+        val layer = state.layer
         when (val r = state.pad(keyCode, repeat == 0)) {
             KbState.Pad.NotOurs -> return false
             KbState.Pad.Hide -> { if (repeat == 0) held.add(keyCode); hide(); return true }
@@ -365,7 +367,7 @@ object KeyboardPanel {
                 if (keyCode in DPAD && repeat == 0) Sounds.move()
             }
             is KbState.Pad.Press -> {
-                flash(r.row, r.index)
+                if (state.layer == layer) flash(r.row, r.index)
                 deliver(r.out)
             }
         }

@@ -17,7 +17,7 @@ object KbColors {
     fun panel() = t.pick(0xFFD5DAE1.toInt(), 0xFF2C2C31.toInt(), 0xFF141416.toInt())
     /** Letters and space. */
     fun key() = t.pick(0xFFFFFFFF.toInt(), 0xFF45454C.toInt(), 0xFF2C2C31.toInt())
-    /** Shift, Backspace, Esc, F1 … and the top line's buttons. */
+    /** Shift, Backspace, ?123, F1 … and the top line's buttons. */
     fun key2() = t.pick(0xFFB9C0CA.toInt(), 0xFF1C1C1F.toInt(), 0xFF000000.toInt())
     fun edge() = t.pick(0xFFB9C0CA.toInt(), 0xFF3A3A3F.toInt(), 0xFF3A3A3F.toInt())
 }
@@ -196,7 +196,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         for (l in 0 until 3) {
             val tl = tabsLeft + l * tabW
             tabRects[l].set(tl, cy - ctlH / 2, tl + tabW, cy + ctlH / 2)            // (the whole height can be touched)
-            val on = st.layer == l
+            val on = KbLayout.tabOf(st.layer) == l
             if (on) { p.color = accent; c.drawRoundRect(tl, cy - inH / 2, tl + tabW, cy + inH / 2, inH / 2, inH / 2, p) }
             bold.textSize = label
             bold.color = if (on) Palette.onAccent() else ink
@@ -334,7 +334,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             KbLayout.Kind.CH -> {
                 plain.textSize = 40f * u
                 plain.color = fg
-                val s = if (st.shift > 0 && k.label[0].isLetter()) k.label.uppercase() else k.label
+                val s = if (st.shift > 0 && k.isLetter) k.label.uppercase() else k.label
                 Ui.textCentered(c, s, cx, cy, plain)
             }
             KbLayout.Kind.SHIFT -> {

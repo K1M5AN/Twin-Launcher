@@ -4,25 +4,35 @@ import android.view.KeyEvent
 
 /**
  * Twin keyboard's keys: 3 sets (ABC, ?123, PC), each 4 rows of 10 columns (a key can be 2, 3 or 5 wide).
+ * ?123 has a second page with more signs ([SYM2]), like Android's own keyboard.
  * Plain Kotlin, nothing of Android's screens: [KeyboardView] draws them, [KbState] says what a press does,
  * [KeyboardPanel] sends it.
  */
 object KbLayout {
-    enum class Kind { CH, SPACE, ENTER, DEL, SHIFT, MOD, KEY, ARROW, COMBO }
+    enum class Kind { CH, SPACE, ENTER, DEL, SHIFT, MOD, KEY, ARROW, COMBO, LAYER }
 
     /**
      * One key: what it is, its label, how many columns wide, the Android key it sends (KEY, ARROW, COMBO) and,
-     * for a COMBO, the modifiers that go with it. [rot]: an arrow's direction (0 = up). [c0] / [c1]: its columns.
+     * for a COMBO, the modifiers that go with it. A LAYER shows another set of keys: [code] says which.
+     * [rot]: an arrow's direction (0 = up). [c0] / [c1]: its columns.
      */
     class Key(val kind: Kind, val label: String, val u: Int = 1, val code: Int = 0, val meta: Int = 0, val rot: Float = 0f) {
         var c0 = 0; internal set
         var c1 = 0; internal set
+        /** A letter Shift makes a capital (not a sign like π). */
+        val isLetter get() = kind == Kind.CH && label[0] in 'a'..'z'
     }
 
     const val ABC = 0
     const val SYM = 1
     const val PC = 2
+    /** The second page of ?123: no name of its own on the top line, its key in [SYM] opens it. */
+    const val SYM2 = 3
+    /** The top line's sets, and what L1 / R1 go through. */
     val NAMES = arrayOf("ABC", "?123", "PC")
+
+    /** Which of [NAMES] the set [layer] belongs to. */
+    fun tabOf(layer: Int) = if (layer == SYM2) SYM else layer
 
     /**
      * The top line's Copy, Paste and Cut (in that order): Ctrl + C, Ctrl + V, Ctrl + X, what any text box and any PC
@@ -37,9 +47,12 @@ object KbLayout {
     private fun ch(s: String) = s.map { Key(Kind.CH, it.toString()) }
     private fun key(label: String, code: Int) = Key(Kind.KEY, label, 1, code)
 
-    /** Esc, Tab, space, ".", Enter: the bottom row of ABC and ?123. */
-    private fun common() = listOf(key("Esc", KeyEvent.KEYCODE_ESCAPE), key("Tab", KeyEvent.KEYCODE_TAB),
-        Key(Kind.SPACE, "space", 5), Key(Kind.CH, "."), Key(Kind.ENTER, "Enter", 2))
+    /** A key to another set of keys: [label] shows the set [to]. */
+    private fun go(label: String, to: Int, u: Int = 1) = Key(Kind.LAYER, label, u, to)
+
+    /** The keys to other sets ([first], 2 columns), space, ".", Enter: the bottom row of ABC and ?123. */
+    private fun bottom(vararg first: Key) = first.toList() +
+        listOf(Key(Kind.SPACE, "space", 5), Key(Kind.CH, "."), Key(Kind.ENTER, "Enter", 2))
 
     private fun build(rows: List<List<Key>>): List<List<Key>> {
         for (row in rows) {
@@ -49,19 +62,19 @@ object KbLayout {
         return rows
     }
 
-    /** The three sets, in the order of [ABC], [SYM], [PC]. Each key belongs to one set only. */
+    /** The sets, in the order of [ABC], [SYM], [PC], [SYM2]. Each key belongs to one set only. */
     val sets: List<List<List<Key>>> = listOf(
         build(listOf(
             ch("qwertyuiop"),
             ch("asdfghjkl'"),
             listOf(Key(Kind.SHIFT, "Shift")) + ch("zxcvbnm") + Key(Kind.DEL, "Backspace", 2),
-            common(),
+            bottom(go("?123", SYM, 2)),
         )),
         build(listOf(
             ch("1234567890"),
             ch("!@#$%&*()-"),
             ch("_=+?,\"/:;") + Key(Kind.DEL, "Backspace"),
-            common(),
+            bottom(go("ABC", ABC), go("=\\<", SYM2)),
         )),
         build(listOf(
             (1..10).map { key("F$it", KeyEvent.KEYCODE_F1 + it - 1) },
@@ -76,6 +89,13 @@ object KbLayout {
                 Key(Kind.COMBO, "Alt + Enter", 2, KeyEvent.KEYCODE_ENTER, KbState.ALT),
                 Key(Kind.COMBO, "Alt + F4", 2, KeyEvent.KEYCODE_F4, KbState.ALT),
                 Key(Kind.ENTER, "Enter", 2)),
+        )),
+        // (Android's own second page, with its < and > in the third row)
+        build(listOf(
+            ch("~`|•√π÷×§∆"),
+            ch("£¢€¥^°={}\\"),
+            ch("%©®™✓[]<>") + Key(Kind.DEL, "Backspace"),
+            bottom(go("ABC", ABC), go("?123", SYM)),
         )),
     )
 
@@ -195,7 +215,8 @@ class KbState {
         index = keyUnder(rows[row])
     }
 
-    fun stepLayer(d: Int) = setLayer(((layer + d) % KbLayout.sets.size + KbLayout.sets.size) % KbLayout.sets.size)
+    /** L1 / R1: the set before or after this one (?123's second page counts as ?123). */
+    fun stepLayer(d: Int) = KbLayout.NAMES.size.let { n -> setLayer(((KbLayout.tabOf(layer) + d) % n + n) % n) }
 
     /** Where the first key of [kind] is in this set, or null. */
     fun find(kind: KbLayout.Kind): Pair<Int, Int>? {
@@ -204,7 +225,7 @@ class KbState {
     }
 
     /**
-     * Pressing key [i] of row [r]: what it sends (null: it only changes Shift / Ctrl / Alt).
+     * Pressing key [i] of row [r]: what it sends (null: it only changes Shift / Ctrl / Alt, or the set of keys).
      * Shift "once" goes off after the next key; Ctrl and Alt go off after the next key too.
      */
     fun press(r: Int, i: Int): Out? {
@@ -217,7 +238,7 @@ class KbState {
             KbLayout.Kind.CH, KbLayout.Kind.SPACE -> {
                 val raw = if (k.kind == KbLayout.Kind.SPACE) ' ' else k.label[0]
                 // (Caps with Ctrl / Alt: Ctrl + A stays Ctrl + A; only Shift itself adds Shift)
-                val c = if (raw.isLetter() && (shift == 1 || (shift > 1 && mods == 0))) raw.uppercaseChar() else raw
+                val c = if (k.isLetter && (shift == 1 || (shift > 1 && mods == 0))) raw.uppercaseChar() else raw
                 used()
                 Out.Text(c, mods, if (mods != 0) prefix + (if (c == ' ') "Space" else c.uppercaseChar().toString()) else "")
             }
@@ -242,6 +263,7 @@ class KbState {
                 null
             }
             KbLayout.Kind.SHIFT -> { shift = (shift + 1) % 3; null }
+            KbLayout.Kind.LAYER -> { setLayer(k.code); null }
         }
     }
 
